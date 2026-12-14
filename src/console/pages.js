@@ -515,7 +515,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
         'API Key：' + (agentKeyValue || '未配置') + '（每个请求头带 Authorization: Bearer <API Key>）',
         '第一步先请求 GET ' + window.location.origin + '/agent/api 读取全部接口说明（含每个接口的参数与示例），再按说明调用，不要猜参数。',
         '写数据要用该应用自己的 apikey，不是这个 Key。',
-      ].join('\n');
+      ].join('\\n');
     }
 
     function setupAgentPanel() {
@@ -926,7 +926,7 @@ export function consolePage() {
     <div class="app">
       <div class="app-key">
         <span class="key-label">接口</span>
-        <code class="key-value u-truncate selectable" id="agent-endpoint"></code>
+        <code class="key-value u-truncate selectable" id="agent-endpoint">加载中…</code>
         <button class="btn btn-xs" type="button" id="agent-endpoint-copy">复制接口</button>
       </div>
       <div class="app-key">
