@@ -317,7 +317,10 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
+  /* 与一张应用卡片同高，空态/失败态不压缩列表区 */
+  min-height: 188px;
   padding: var(--space-10) var(--space-5);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -327,13 +330,17 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
 .empty-title { font-size: var(--fs-md); font-weight: 600; }
 .empty-desc { font-size: var(--fs-sm); color: var(--text-muted); max-width: 34ch; }
 
-.skeleton {
-  height: 96px;
-  border-radius: var(--radius-md);
+.sk {
+  display: block;
+  border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--surface-muted) 25%, var(--surface-hover) 37%, var(--surface-muted) 63%);
   background-size: 400% 100%;
   animation: shimmer 1.4s var(--ease) infinite;
 }
+.sk-title { height: var(--line-md); width: 88px; }
+.sk-meta { height: var(--line-sm); width: 124px; }
+/* 与真实行同高：行内按钮是 btn-xs 的 28px */
+.sk-row { height: 28px; }
 
 .overlay {
   position: fixed;
@@ -662,7 +669,23 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
 
     function skeleton() {
       listEl.textContent = '';
-      for (var i = 0; i < 3; i += 1) listEl.appendChild(el('div', 'skeleton'));
+      for (var i = 0; i < 3; i += 1) {
+        var node = el('article', 'app');
+        var head = el('div', 'app-head');
+        var info = el('div', 'app-info');
+        info.appendChild(el('span', 'sk sk-title'));
+        info.appendChild(el('span', 'sk sk-meta'));
+        head.appendChild(info);
+        node.appendChild(head);
+
+        for (var j = 0; j < 2; j += 1) {
+          var row = el('div', 'app-key');
+          row.appendChild(el('span', 'sk sk-row u-grow'));
+          node.appendChild(row);
+        }
+
+        listEl.appendChild(node);
+      }
     }
 
     function renderError(message) {
