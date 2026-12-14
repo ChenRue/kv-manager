@@ -343,8 +343,10 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
   background-size: 400% 100%;
   animation: shimmer 1.4s var(--ease) infinite;
 }
-.sk-title { height: var(--line-md); width: 88px; }
-.sk-meta { height: var(--line-sm); width: 124px; }
+/* 占位卡与空态占满整行，宽度、高度都一致，骨架消失时不跳 */
+.app.is-skeleton { grid-column: 1 / -1; }
+.sk-title { height: var(--line-md); width: 180px; }
+.sk-meta { height: var(--line-sm); width: 240px; }
 /* 与真实行同高：行内按钮是 btn-xs 的 28px */
 .sk-row { height: 28px; }
 
@@ -676,7 +678,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
     function skeleton() {
       listEl.textContent = '';
 
-      var node = el('article', 'app');
+      var node = el('article', 'app is-skeleton');
       var head = el('div', 'app-head');
       var info = el('div', 'app-info');
       info.appendChild(el('span', 'sk sk-title'));
