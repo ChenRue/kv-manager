@@ -141,6 +141,8 @@ npx wrangler secret put KV_TOKEN        # 输入令牌，写好即生效
 
 部署完成后访问 `https://kv-manager.<子域>.workers.dev/health`，返回 `{"ok":true,...}` 即通。
 
+本仓库已接入 Workers Builds（生产分支 `main`，推 `main` 自动跑 `npx wrangler deploy`），`wrangler.toml` 里的命名空间 id 也已填好，线上地址是 `https://kv-manager.shengruisong.workers.dev`。
+
 **本地开发**
 
 ```bash
