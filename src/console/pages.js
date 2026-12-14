@@ -239,7 +239,6 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border);
 }
-.state-title { font-size: var(--fs-xl); font-weight: 600; line-height: var(--line-lg); }
 .state-desc { font-size: var(--fs-sm); color: var(--text-muted); line-height: var(--line-md); }
 
 .topbar {
@@ -268,14 +267,10 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
 
 .section { display: flex; flex-direction: column; gap: var(--space-4); }
 .section-head { display: flex; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; }
-.section-title { font-size: var(--fs-xl); font-weight: 600; line-height: var(--line-lg); }
+.section-title, .state-title { font-size: var(--fs-xl); font-weight: 600; line-height: var(--line-lg); }
 .section-sub { font-size: var(--fs-sm); color: var(--text-muted); }
-/* 应用卡片并排显示：占位与空态都只占一张卡的高度，隐藏后不塌 */
-.stack {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: var(--space-3);
-}
+/* 应用卡片一行一张：骨架、真实卡片、空态宽度一致 */
+.stack { display: flex; flex-direction: column; gap: var(--space-3); }
 
 .app {
   display: flex;
@@ -324,8 +319,7 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  /* 占满整行，高度与一张应用卡片一致，空态/失败态不压缩列表区 */
-  grid-column: 1 / -1;
+  /* 高度与一张应用卡片一致，空态/失败态不压缩列表区 */
   min-height: 188px;
   padding: var(--space-10) var(--space-5);
   border-radius: var(--radius-md);
@@ -343,8 +337,7 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
   background-size: 400% 100%;
   animation: shimmer 1.4s var(--ease) infinite;
 }
-/* 占位卡与空态占满整行，宽度、高度都一致，骨架消失时不跳 */
-.app.is-skeleton { grid-column: 1 / -1; }
+/* 占位条与真实文字同高 */
 .sk-title { height: var(--line-md); width: 180px; }
 .sk-meta { height: var(--line-sm); width: 240px; }
 /* 与真实行同高：行内按钮是 btn-xs 的 28px */
@@ -513,14 +506,10 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
         ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
     }
 
-    function maskKey(key) {
-      var parts = String(key).split('.');
-      if (parts.length < 3) return '••••••••';
-      return parts[0] + '.' + parts[1] + '.••••••••••••';
-    }
-
-    function maskSecret(value) {
-      return value ? value.slice(0, 4) + '••••••••••••' : '未配置';
+    /* 只留前缀，其余打码；空值显示「未配置」 */
+    function mask(value, keep) {
+      var text = String(value || '');
+      return text ? text.slice(0, keep) + '••••••••••••' : '未配置';
     }
 
     function agentPrompt() {
@@ -575,7 +564,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
       toggle.addEventListener('click', function () {
         if (!agentKeyValue) { toast('服务端未配置 AGENT_API_KEY'); return; }
         var shown = agentKeyEl.getAttribute('data-shown') === 'true';
-        agentKeyEl.textContent = shown ? maskSecret(agentKeyValue) : agentKeyValue;
+        agentKeyEl.textContent = shown ? mask(agentKeyValue, 4) : agentKeyValue;
         agentKeyEl.setAttribute('data-shown', shown ? 'false' : 'true');
         toggle.textContent = shown ? '显示' : '隐藏';
       });
@@ -590,7 +579,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
         .then(function (data) {
           if (!data || !data.ok) return;
           agentKeyValue = data.agentKey || '';
-          agentKeyEl.textContent = maskSecret(agentKeyValue);
+          agentKeyEl.textContent = mask(agentKeyValue, 4);
           agentEnabled = data.agentEnabled !== false;
           renderAgentState();
         })
@@ -630,7 +619,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
       head.appendChild(idGroup);
       node.appendChild(head);
 
-      var key = valueRow('apikey', revealed[app.appid] ? app.apikey : maskKey(app.apikey));
+      var key = valueRow('apikey', revealed[app.appid] ? app.apikey : mask(app.apikey, app.appid.length + 4));
       var keyValue = key.text;
 
       var toggle = el('button', 'btn btn-xs', revealed[app.appid] ? '隐藏' : '显示');
@@ -639,7 +628,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
       toggle.setAttribute('aria-label', (revealed[app.appid] ? '隐藏' : '显示') + ' apikey');
       toggle.addEventListener('click', function () {
         revealed[app.appid] = !revealed[app.appid];
-        keyValue.textContent = revealed[app.appid] ? app.apikey : maskKey(app.apikey);
+        keyValue.textContent = revealed[app.appid] ? app.apikey : mask(app.apikey, app.appid.length + 4);
         toggle.textContent = revealed[app.appid] ? '隐藏' : '显示';
         toggle.setAttribute('aria-pressed', revealed[app.appid] ? 'true' : 'false');
         toggle.setAttribute('aria-label', (revealed[app.appid] ? '隐藏' : '显示') + ' apikey');
@@ -678,7 +667,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
     function skeleton() {
       listEl.textContent = '';
 
-      var node = el('article', 'app is-skeleton');
+      var node = el('article', 'app');
       var head = el('div', 'app-head');
       var info = el('div', 'app-info');
       info.appendChild(el('span', 'sk sk-title'));
