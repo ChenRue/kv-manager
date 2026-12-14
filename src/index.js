@@ -50,7 +50,7 @@ export default {
 
     const { app, key } = target;
     if (!isApp(app)) return fail("app 只能用小写字母、数字、下划线、短横线（1-40 位，且不以符号开头）", 400);
-    if (auth.app && auth.app !== app) return fail("该 apikey 只能访问自己的 app", 403);
+    if (auth.app !== app) return fail("该 apikey 只能访问自己的 app", 403);
 
     if (!key) {
       if (request.method === "GET") {

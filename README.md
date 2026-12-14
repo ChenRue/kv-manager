@@ -41,7 +41,7 @@ kv-manager/
 ├── src/
 │   ├── index.js            # 入口：路由分发、参数校验、批量接口
 │   ├── api/
-│   │   └── auth.js         # 主令牌与应用 apikey 校验、app 权限收敛
+│   │   └── auth.js         # 应用 apikey 校验、app 权限收敛
 │   ├── console/
 │   │   ├── routes.js       # 控制台路由：安全入口、退出、应用凭据接口
 │   │   ├── session.js      # 登录态：HMAC 签名 Cookie
@@ -73,7 +73,7 @@ EdgeOne Pages Functions / curl / 任意后端
 
 **应用与凭据**。控制台新建应用时把记录写成 KV 的 `_app:<appid>`，value 是 `{appid,name,apikey,createdAt}`。`_app:` 不是合法的 app 前缀（app 必须以小写字母或数字开头），所以注册表不会出现在 `/v1` 接口里，也不占用任何应用的数据空间。apikey 形如 `kv.<appid>.<32 位随机 hex>`，自带 appid，鉴权时直接按 appid 取记录比对，不用遍历注册表。名称里的 ASCII 片段会转成 appid（`My Demo App` → `my-demo-app`），中文等无法转写时退回 `app-` 加随机短码。
 
-**令牌**。`KV_TOKEN` 是主令牌，仍然可以访问全部 app，用 `wrangler secret put` 注入；各项目下发的是自己那把 apikey。两种令牌都用定长循环比较，不按字符提前返回。用 apikey 访问别人的 app 返回 403，不是 401，方便区分「令牌错」和「越权」。
+**令牌**。接口只认应用 apikey（`kv.<appid>.<32 位 hex>`），没有全局主令牌：apikey 来自控制台，自带 appid，只能读写自己那个 app。比较走定长循环，不按字符提前返回。用 A 的 apikey 访问 B 的路径返回 403，不是 401，方便区分「令牌错」和「越权」。
 
 **登录态**。`ADMIN_PASSWORD` 是控制台密码，登录成功后写一个 HMAC-SHA256 签名的 Cookie（`<过期秒>.<签名>`，12 小时），HttpOnly + SameSite=Lax，服务端不存会话。签名或过期时间被改过一律按未登录处理。
 
@@ -110,7 +110,7 @@ Authorization: Bearer <apikey>
 X-KV-Token: <apikey>
 ```
 
-`apikey` 用控制台里生成的；主令牌 `KV_TOKEN` 也能用，只是不限 app。`/admin/api` 走登录 Cookie，不接受令牌。
+`apikey` 用控制台里生成的，路径里的 `<app>` 必须和 apikey 里的 appid 一致。`/admin/api` 走登录 Cookie，不接受 apikey。
 
 常用写法：
 
@@ -148,7 +148,6 @@ curl -X POST "https://<你的域名>/v1/free-agent-hub" \
 | `main` | `src/index.js` |
 | `kv_namespaces.binding` | `KV` |
 | `kv_namespaces.id` | `wrangler kv namespace create KV` 输出的 id |
-| secret `KV_TOKEN` | 主令牌，可读写全部 app |
 | secret `ADMIN_PASSWORD` | 控制台登录密码 |
 | 变量 `ENTRY_PATH` | 安全入口名称，访问 `/<ENTRY_PATH>` 才出现登录页；不设置则入口关闭（全 404） |
 
@@ -164,7 +163,6 @@ cd kv-manager
 npx wrangler kv namespace create KV     # 记下输出的 id
 # 把 id 填进 wrangler.toml 的 [[kv_namespaces]]，替换 REPLACE_WITH_KV_NAMESPACE_ID
 npx wrangler deploy
-npx wrangler secret put KV_TOKEN        # 主令牌，写好即生效
 npx wrangler secret put ADMIN_PASSWORD  # 控制台登录密码
 npx wrangler secret put ENTRY_PATH      # 安全入口名称，自定义，如 app-entry-xxxxxx
 ```
@@ -177,7 +175,7 @@ npx wrangler secret put ENTRY_PATH      # 安全入口名称，自定义，如 a
 
 ```bash
 cd kv-manager
-cp .dev.vars.example .dev.vars          # 填 KV_TOKEN、ADMIN_PASSWORD 与 ENTRY_PATH
+cp .dev.vars.example .dev.vars          # 填 ADMIN_PASSWORD 与 ENTRY_PATH
 npx wrangler dev                        # 默认 http://localhost:8787
 ```
 
@@ -186,7 +184,7 @@ npx wrangler dev                        # 默认 http://localhost:8787
 **接入 EdgeOne 项目**
 
 1. 把 [client/kv-client.js](client/kv-client.js) 复制到目标项目的 `functions/_lib/` 下
-2. 在 EdgeOne 项目里配置环境变量 `KV_ENDPOINT`（Worker 域名）与 `KV_TOKEN`（该应用在控制台生成的 apikey）
+2. 在 EdgeOne 项目里配置环境变量 `KV_ENDPOINT`（Worker 域名）与 `KV_APIKEY`（该应用在控制台生成的 apikey）
 3. 把原来直接取绑定的地方换成「有绑定用绑定，没有就退回远程」
 
 以 `free-agent-hub` 为例，`functions/_lib/kv.js` 旁边加一个入口：
@@ -199,11 +197,11 @@ export function resolveStore(env) {
   const local = resolveKV(env);
   if (local) return local;
 
-  if (env.KV_ENDPOINT && env.KV_TOKEN) {
+  if (env.KV_ENDPOINT && env.KV_APIKEY) {
     return createKVClient({
       endpoint: env.KV_ENDPOINT,
       app: 'free-agent-hub',
-      token: env.KV_TOKEN,
+      token: env.KV_APIKEY,
     });
   }
   return null;
@@ -217,7 +215,7 @@ export function resolveStore(env) {
 ## 如何关闭
 
 - 停止服务：`npx wrangler delete`，或在控制台删除 Worker
-- 立即失效调用方：在控制台里不再下发对应 apikey；要一次性作废全部调用方，换 `KV_TOKEN` 或删掉 `_app:<appid>` 记录，未更新的调用方立刻 401
+- 立即失效调用方：在控制台删掉对应应用的 `_app:<appid>` 记录（或换掉该 appid），没更新 apikey 的调用方立刻 401
 - 只清数据：在控制台进入该 KV 命名空间按前缀（`<app>:`）删除，不影响 Worker 本身
 - 本地停服：`Ctrl+C` 结束 `wrangler dev`
 
