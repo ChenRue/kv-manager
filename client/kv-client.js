@@ -7,12 +7,12 @@
  *   import { createKVClient } from './kv-client.js';
  *
  *   export function resolveRemoteKV(env) {
- *     if (!env.KV_ENDPOINT || !env.KV_TOKEN) return null;
- *     return createKVClient({ endpoint: env.KV_ENDPOINT, app: 'free-agent-hub', token: env.KV_TOKEN });
+ *     if (!env.KV_ENDPOINT || !env.KV_APIKEY) return null;
+ *     return createKVClient({ endpoint: env.KV_ENDPOINT, app: 'free-agent-hub', token: env.KV_APIKEY });
  *   }
  *
  * 环境变量：KV_ENDPOINT 填 Worker 域名（自定义域名，形如 https://<你的域名>），
- * KV_TOKEN 填控制台里为该应用生成的 apikey（主令牌 KV_TOKEN 也能用，但不建议下发到各项目）。
+ * KV_APIKEY 填控制台里为该应用生成的 apikey。
  * app 就是前缀，必须和生成 apikey 时的 appid 一致。
  */
 
@@ -121,6 +121,6 @@ export function createKVClient({ endpoint, app, token, timeout = 10000 } = {}) {
 /** 优先用平台 KV 绑定，没有绑定时退回远程 Worker */
 export function attachKV(env, app, binding = null) {
   if (binding) return binding;
-  if (!env?.KV_ENDPOINT || !env?.KV_TOKEN) return null;
-  return createKVClient({ endpoint: env.KV_ENDPOINT, app, token: env.KV_TOKEN });
+  if (!env?.KV_ENDPOINT || !env?.KV_APIKEY) return null;
+  return createKVClient({ endpoint: env.KV_ENDPOINT, app, token: env.KV_APIKEY });
 }

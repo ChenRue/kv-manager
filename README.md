@@ -225,11 +225,11 @@ export function resolveStore(env) {
 
 **Q：返回 401「令牌无效」**
 
-- 用的是主令牌还是 apikey？主令牌没写入或带了空格换行时用 `wrangler secret put KV_TOKEN` 重新写；apikey 请从控制台复制完整串（`kv.<appid>.<32 位 hex>`），少一段也会 401
+- 接口只认应用 apikey，请从控制台复制完整串（`kv.<appid>.<32 位 hex>`），少一段或带空格都会 401
 
 **Q：返回 403「该 apikey 只能访问自己的 app」**
 
-- 路径里的 `<app>` 和 apikey 里的 appid 不一致。要么把路径改成自己的 appid，要么用主令牌 `KV_TOKEN`
+- 路径里的 `<app>` 和 apikey 里的 appid 不一致。把路径改成自己的 appid，或者去控制台为该 appid 重新生成凭据
 
 **Q：访问 `/` 或 `/login` 返回 404，控制台打不开**
 
