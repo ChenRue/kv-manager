@@ -800,7 +800,7 @@ ${error ? `    <div class="alert" role="alert">${error}</div>\n` : ""}    <div c
         placeholder="输入访问密码" required autofocus />
     </div>
     <button class="btn btn-primary" id="login-submit" type="submit">进入控制台</button>
-    <p class="hint">密码取自 Worker 的 KV_TOKEN 密钥；验证通过后可管理全部应用的 appid 与 apikey。</p>
+    <p class="hint">密码取自 Worker 的 ADMIN_PASSWORD 密钥；验证通过后可管理全部应用的 appid 与 apikey。</p>
   </form>
 </main>`;
 

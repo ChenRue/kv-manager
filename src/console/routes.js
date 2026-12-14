@@ -6,7 +6,7 @@ import { adminPassword, clearedCookie, isLoggedIn, sessionCookie } from "./sessi
 import { consolePage, loginPage, notFoundPage } from "./pages.js";
 import { same } from "../shared/crypto.js";
 
-const NO_PASSWORD = "服务端未配置 KV_TOKEN，无法登录";
+const NO_PASSWORD = "服务端未配置 ADMIN_PASSWORD，无法登录";
 const ENTRY_PATTERN = /^[a-z0-9][a-z0-9_-]{5,63}$/i;
 
 /** 拦截响应：404 状态 + 统一样式的拦截页 */
