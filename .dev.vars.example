@@ -1,6 +1,5 @@
 # 本地开发凭证，复制为 .dev.vars 后填写，不要提交
-# KV_TOKEN 是主令牌，可访问全部 app；控制台登录密码优先取 ADMIN_PASSWORD，留空则退回 KV_TOKEN
+# KV_TOKEN 既是接口主令牌，也是控制台登录密码
 # ENTRY_PATH 是安全入口名称（8 位以上字母数字），访问 /<ENTRY_PATH> 才会出现登录页
 KV_TOKEN=
-ADMIN_PASSWORD=
 ENTRY_PATH=

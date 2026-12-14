@@ -6,7 +6,7 @@ import { adminPassword, clearedCookie, isLoggedIn, sessionCookie } from "./sessi
 import { consolePage, loginPage } from "./pages.js";
 import { same } from "../shared/crypto.js";
 
-const NO_PASSWORD = "服务端未配置 ADMIN_PASSWORD 或 KV_TOKEN，无法登录";
+const NO_PASSWORD = "服务端未配置 KV_TOKEN，无法登录";
 const ENTRY_PATTERN = /^[a-z0-9][a-z0-9_-]{5,63}$/i;
 
 /** 安全入口名称：ENTRY_PATH 只写名称，路由里拼成 /<名称>；不合法视为未配置 */

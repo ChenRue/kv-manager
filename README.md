@@ -75,9 +75,9 @@ EdgeOne Pages Functions / curl / 任意后端
 
 **令牌**。`KV_TOKEN` 是主令牌，仍然可以访问全部 app，用 `wrangler secret put` 注入；各项目下发的是自己那把 apikey。两种令牌都用定长循环比较，不按字符提前返回。用 apikey 访问别人的 app 返回 403，不是 401，方便区分「令牌错」和「越权」。
 
-**登录态**。`ADMIN_PASSWORD` 是控制台密码（未设置时退回 `KV_TOKEN`），登录成功后写一个 HMAC-SHA256 签名的 Cookie（`<过期秒>.<签名>`，12 小时），HttpOnly + SameSite=Lax，服务端不存会话。签名或过期时间被改过一律按未登录处理。
+**登录态**。控制台密码就是 `KV_TOKEN`，登录成功后写一个 HMAC-SHA256 签名的 Cookie（`<过期秒>.<签名>`，12 小时），HttpOnly + SameSite=Lax，服务端不存会话。签名或过期时间被改过一律按未登录处理。
 
-**安全入口**。登录页挂在 `/<ENTRY_PATH>`，路径名由 Worker 变量 `ENTRY_PATH` 决定（只写名称，8 位以上字母数字，不符合规则视为未配置）。未登录访问 `/`、访问 `/login` 或其他任何猜测路径都返回纯文本 404，页面里没有任何指向入口的链接；只有入口地址正确时才会渲染登录表单。登录成功回到 `/` 才是控制台；换掉 `ENTRY_PATH` 或 `ADMIN_PASSWORD` 后旧入口与旧 Cookie 立即失效。
+**安全入口**。登录页挂在 `/<ENTRY_PATH>`，路径名由 Worker 变量 `ENTRY_PATH` 决定（只写名称，8 位以上字母数字，不符合规则视为未配置）。未登录访问 `/`、访问 `/login` 或其他任何猜测路径都返回纯文本 404，页面里没有任何指向入口的链接；只有入口地址正确时才会渲染登录表单。登录成功回到 `/` 才是控制台；换掉 `ENTRY_PATH` 或 `KV_TOKEN` 后旧入口与旧 Cookie 立即失效。
 
 **写入体两种形态**。`Content-Type` 不是 JSON，或 JSON 里没有 `value` 字段时，整段 body 就是值；JSON 信封 `{value, expirationTtl, expiration, metadata}` 则用来带 TTL / 过期时间 / metadata。`expirationTtl` 最小 60 秒，与 Cloudflare KV 的下限一致。
 
@@ -148,8 +148,7 @@ curl -X POST "https://<你的域名>/v1/free-agent-hub" \
 | `main` | `src/index.js` |
 | `kv_namespaces.binding` | `KV` |
 | `kv_namespaces.id` | `wrangler kv namespace create KV` 输出的 id |
-| secret `KV_TOKEN` | 主令牌，可读写全部 app |
-| secret `ADMIN_PASSWORD` | 控制台登录密码，不设置则退回 `KV_TOKEN` |
+| secret `KV_TOKEN` | 主令牌，可读写全部 app，同时是控制台登录密码 |
 | 变量 `ENTRY_PATH` | 安全入口名称，访问 `/<ENTRY_PATH>` 才出现登录页；不设置则入口关闭（全 404） |
 
 ---
@@ -164,8 +163,7 @@ cd kv-manager
 npx wrangler kv namespace create KV     # 记下输出的 id
 # 把 id 填进 wrangler.toml 的 [[kv_namespaces]]，替换 REPLACE_WITH_KV_NAMESPACE_ID
 npx wrangler deploy
-npx wrangler secret put KV_TOKEN        # 主令牌，写好即生效
-npx wrangler secret put ADMIN_PASSWORD  # 控制台登录密码
+npx wrangler secret put KV_TOKEN        # 主令牌，同时是控制台密码
 npx wrangler secret put ENTRY_PATH      # 安全入口名称，自定义，如 app-entry-xxxxxx
 ```
 
@@ -177,7 +175,7 @@ npx wrangler secret put ENTRY_PATH      # 安全入口名称，自定义，如 a
 
 ```bash
 cd kv-manager
-cp .dev.vars.example .dev.vars          # 填 KV_TOKEN、ADMIN_PASSWORD 与 ENTRY_PATH
+cp .dev.vars.example .dev.vars          # 填 KV_TOKEN 与 ENTRY_PATH
 npx wrangler dev                        # 默认 http://localhost:8787
 ```
 
@@ -239,7 +237,7 @@ export function resolveStore(env) {
 
 **Q：控制台一直弹回安全入口**
 
-- Cookie 是 HMAC 签名的，改过 `ADMIN_PASSWORD` 或 `ENTRY_PATH` 后旧 Cookie 立即失效；重新登录即可。若根本没设 `ADMIN_PASSWORD`，登录密码会退回 `KV_TOKEN`
+- Cookie 是 HMAC 签名的，改过 `KV_TOKEN` 或 `ENTRY_PATH` 后旧 Cookie 立即失效；重新登录即可，密码就是 `KV_TOKEN`
 
 **Q：返回 500「服务端未绑定 KV 命名空间」**
 

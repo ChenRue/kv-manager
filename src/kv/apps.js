@@ -16,7 +16,7 @@ const NAME_MAX = 40;
 const SLUG_MAX = 32;
 const APP_MAX = 40;
 
-export const registryKey = appid => `${REGISTRY_PREFIX}${appid}`;
+const registryKey = appid => `${REGISTRY_PREFIX}${appid}`;
 
 export const makeAppKey = appid => `kv.${appid}.${randomHex(16)}`;
 
@@ -35,25 +35,14 @@ export function nameError(raw) {
 }
 
 function normalize(raw) {
-  let record;
   try {
-    record = JSON.parse(raw);
+    return JSON.parse(raw);
   } catch {
     return null;
   }
-  if (!record || typeof record.appid !== "string" || typeof record.apikey !== "string") return null;
-  if (!APP_PATTERN.test(record.appid)) return null;
-
-  return {
-    appid: record.appid,
-    name: typeof record.name === "string" && record.name ? record.name : record.appid,
-    apikey: record.apikey,
-    createdAt: typeof record.createdAt === "string" ? record.createdAt : "",
-  };
 }
 
 export async function readApp(kv, appid) {
-  if (!APP_PATTERN.test(appid)) return null;
   const raw = await kv.get(registryKey(appid));
   return raw ? normalize(raw) : null;
 }

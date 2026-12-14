@@ -1,8 +1,7 @@
 /**
- * 控制台登录态：HMAC 签名 Cookie，服务端不存会话。
+ * 控制台登录态：密码就是 KV_TOKEN，Cookie 是 HMAC 签名，服务端不存会话。
  *
- * 密码取 ADMIN_PASSWORD（未设置时退回 KV_TOKEN），Cookie 值是 `<过期秒>.<签名>`，
- * 只放 HttpOnly + SameSite=Lax，篡改或过期都会判为未登录。
+ * Cookie 值形如 `<过期秒>.<签名>`，只放 HttpOnly + SameSite=Lax，篡改或过期都按未登录处理。
  */
 
 import { hmacHex, same } from "../shared/crypto.js";
@@ -10,7 +9,7 @@ import { hmacHex, same } from "../shared/crypto.js";
 const COOKIE = "kv_admin";
 const MAX_AGE = 12 * 60 * 60;
 
-export const adminPassword = env => String(env?.ADMIN_PASSWORD || env?.KV_TOKEN || "").trim();
+export const adminPassword = env => String(env?.KV_TOKEN || "").trim();
 
 function cookieOf(request) {
   const header = request.headers.get("Cookie") || "";
@@ -36,7 +35,8 @@ export async function isLoggedIn(request, env) {
 export async function sessionCookie(env, secure) {
   const exp = String(Math.floor(Date.now() / 1000) + MAX_AGE);
   const value = `${exp}.${await hmacHex(adminPassword(env), exp)}`;
-  return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE}${secure ? "; Secure" : ""}`;
+  const flags = `Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE}`;
+  return `${COOKIE}=${value}; ${flags}${secure ? "; Secure" : ""}`;
 }
 
 export const clearedCookie = secure =>

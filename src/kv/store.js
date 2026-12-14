@@ -10,7 +10,7 @@ const MAX_KEY_BYTES = 480;
 
 export const isApp = app => APP_PATTERN.test(app);
 
-export const scoped = (app, key) => `${app}:${key}`;
+const scoped = (app, key) => `${app}:${key}`;
 
 const unscoped = (app, name) => (name.startsWith(`${app}:`) ? name.slice(app.length + 1) : name);
 
@@ -57,7 +57,7 @@ export async function listKeys(kv, app, searchParams) {
     expiration: item.expiration ?? null,
     metadata: item.metadata ?? null,
   }));
-  const complete = Boolean(result?.list_complete ?? result?.complete);
+  const complete = Boolean(result?.list_complete);
 
   return { keys, list_complete: complete, cursor: complete ? null : result?.cursor || null };
 }
