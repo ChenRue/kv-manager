@@ -239,6 +239,8 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border);
 }
+.state-title { font-size: var(--fs-xl); font-weight: 600; line-height: var(--line-lg); }
+.state-desc { font-size: var(--fs-sm); color: var(--text-muted); line-height: var(--line-md); }
 
 .topbar {
   position: sticky;
@@ -754,10 +756,32 @@ const page = (title, body, script) => `<!doctype html>
 </head>
 <body>
 ${body}
-<script>${script}</script>
+${script ? `<script>${script}</script>` : ""}
 </body>
 </html>
 `;
+
+/** 拦截页：未登录、入口未配置、路径不存在都用它，样式与控制台一致 */
+export function notFoundPage() {
+  const body = `
+<main class="auth">
+  <section class="auth-card">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">KV</div>
+      <div class="u-col">
+        <div class="brand-name">KV Manager</div>
+        <div class="brand-sub">404</div>
+      </div>
+    </div>
+    <div class="u-col">
+      <h1 class="state-title">页面不存在</h1>
+      <p class="state-desc">这个地址没有可访问的内容，请确认链接是否完整，或回到入口重新进入。</p>
+    </div>
+  </section>
+</main>`;
+
+  return page("页面不存在 · KV Manager", body, "");
+}
 
 export function loginPage({ action = "/", error = "" } = {}) {
   const body = `

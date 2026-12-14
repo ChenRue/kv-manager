@@ -4,7 +4,7 @@
  * - `/v1/:app`、`/v1/:app/:key` 带鉴权的 KV 读写接口
  */
 
-import { corsPreflight, fail, json, notFoundPage } from "./shared/http.js";
+import { corsPreflight, fail, json } from "./shared/http.js";
 import { authorize } from "./api/auth.js";
 import {
   entryPage,
@@ -12,6 +12,7 @@ import {
   handleAdminApi,
   handleLogin,
   handleLogout,
+  notFoundResponse,
   rootPage,
 } from "./console/routes.js";
 import { isApp, keyError, listKeys, readKey, readMany, removeKey, writeKey } from "./kv/store.js";
@@ -36,7 +37,7 @@ export default {
     if (pathname === "/") return rootPage(request, env);
 
     const isApi = pathname.startsWith("/v1/") || pathname.startsWith("/admin/api/");
-    if (!isApi) return notFoundPage();
+    if (!isApi) return notFoundResponse();
     if (!env?.KV) return fail("服务端未绑定 KV 命名空间（wrangler.toml 的 kv_namespaces）", 500);
 
     if (pathname.startsWith("/admin/api/")) return handleAdminApi(request, env, url);

@@ -33,10 +33,3 @@ export const html = (body, status = 200) => new Response(body, { status, headers
 
 export const redirect = (location, extra = {}) =>
   new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store", ...extra } });
-
-/** 未登录或路径不存在时统一返回，不暴露控制台入口 */
-export const notFoundPage = () =>
-  new Response("页面不存在", {
-    status: 404,
-    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
-  });
