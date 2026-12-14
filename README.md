@@ -11,7 +11,7 @@ EdgeOne 的 KV 开通要审核、下发慢，本地的 `functions/` 又拿不到
 - 一个 Worker 管所有项目，数据按 `/v1/<app>/<key>` 前缀隔离，互不串数据
 - 安全入口：只有访问 `/<ENTRY_PATH>` 才出现登录页，`/`、`/login` 等猜测路径一律 404
 - 凭据控制台：入口输密码 → 回到 `/` 看应用列表 → 输入名称即生成 appid 与 apikey
-- 每个 apikey 绑定自己的 appid：拿 A 的 apikey 访问 B 的路径直接 403
+- 每个 apikey 绑定自己的 appid：拿 A 的 apikey 访问 B 的路径直接 401
 - 提供 `client/kv-client.js`：`get` / `put` / `delete` / `list` 与 KV 绑定同形，可直接替换 EdgeOne Pages 的 KV
 - 写值支持 TTL、绝对过期时间与 metadata，读值带回 metadata
 - 列表支持 `prefix` + 游标翻页，批量读一次请求取多个 key（上限 100）
@@ -73,7 +73,7 @@ EdgeOne Pages Functions / curl / 任意后端
 
 **应用与凭据**。控制台新建应用时把记录写成 KV 的 `_app:<appid>`，value 是 `{appid,name,apikey,createdAt}`。`_app:` 不是合法的 app 前缀（app 必须以小写字母或数字开头），所以注册表不会出现在 `/v1` 接口里，也不占用任何应用的数据空间。apikey 形如 `kv.<appid>.<32 位随机 hex>`，自带 appid，鉴权时直接按 appid 取记录比对，不用遍历注册表。名称里的 ASCII 片段会转成 appid（`My Demo App` → `my-demo-app`），中文等无法转写时退回 `app-` 加随机短码。
 
-**令牌**。接口只认应用 apikey（`kv.<appid>.<32 位 hex>`）：apikey 来自控制台，自带 appid，只能读写自己那个 app。比较走定长循环，不按字符提前返回。用 A 的 apikey 访问 B 的路径返回 403，不是 401，方便区分「令牌错」和「越权」。
+**令牌**。接口只认应用 apikey（`kv.<appid>.<32 位 hex>`）：apikey 来自控制台，自带 appid，只能读写自己那个 app。比较走定长循环，不按字符提前返回。用 A 的 apikey 访问 B 的路径返回 401「令牌无效」。
 
 **登录态**。`ADMIN_PASSWORD` 是控制台密码，登录成功后写一个 HMAC-SHA256 签名的 Cookie（`<过期秒>.<签名>`，12 小时），HttpOnly + SameSite=Lax，服务端不存会话。签名或过期时间被改过一律按未登录处理。
 
@@ -250,7 +250,7 @@ export function resolveStore(env) {
 
 - 接口只认应用 apikey，请从控制台复制完整串（`kv.<appid>.<32 位 hex>`），少一段或带空格都会 401
 
-**Q：返回 403「该 apikey 只能访问自己的 app」**
+**Q：返回 401「令牌无效」**
 
 - 路径里的 `<app>` 和 apikey 里的 appid 不一致。把路径改成自己的 appid，或者去控制台为该 appid 重新生成凭据
 
