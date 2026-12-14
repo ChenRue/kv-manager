@@ -3,9 +3,8 @@ main = "src/index.js"
 compatibility_date = "2026-01-01"
 
 # 所有项目共用一个 KV 命名空间，物理 key 统一加 `<app>:` 前缀做隔离
-# 首次部署前执行 npx wrangler kv namespace create KV，把输出的 id 填到下面
 [[kv_namespaces]]
 binding = "KV"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "23519e28b2dc4e56846606519c8f4e7e"
 
 # 鉴权令牌走 wrangler secret put KV_TOKEN，本地开发放 .dev.vars（见 .dev.vars.example）
