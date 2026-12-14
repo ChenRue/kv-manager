@@ -65,7 +65,7 @@ kv-manager/
 控制台：/<ENTRY_PATH> 输密码 → 回到 / 看应用列表 → 输入名称 → 生成 appid 与 apikey
 EdgeOne Pages Functions / curl / 任意后端
    ├─ Authorization: Bearer <apikey>
-   └─ https://cf-kv.bufanx.top/v1/<app>/<key>
+   └─ https://<你的域名>/v1/<app>/<key>
         └─ Worker：校验 apikey → 拼物理 key `<app>:<key>` → env.KV
 ```
 
@@ -116,23 +116,23 @@ X-KV-Token: <apikey>
 
 ```bash
 # 写原文（KV_APIKEY 是控制台里 free-agent-hub 那把 apikey）
-curl -X PUT "https://cf-kv.bufanx.top/v1/free-agent-hub/site_entry" \
+curl -X PUT "https://<你的域名>/v1/free-agent-hub/site_entry" \
   -H "Authorization: Bearer $KV_APIKEY" \
   -H "Content-Type: text/plain" \
   --data-raw "我的入口口令"
 
 # 写 JSON 并带 TTL
-curl -X PUT "https://cf-kv.bufanx.top/v1/free-agent-hub/provider_config" \
+curl -X PUT "https://<你的域名>/v1/free-agent-hub/provider_config" \
   -H "Authorization: Bearer $KV_APIKEY" \
   -H "Content-Type: application/json" \
   --data-raw '{"value":"{\"providers\":[]}","expirationTtl":86400}'
 
 # 读 / 列 / 批量读
 curl -H "Authorization: Bearer $KV_APIKEY" \
-  "https://cf-kv.bufanx.top/v1/free-agent-hub/provider_config"
+  "https://<你的域名>/v1/free-agent-hub/provider_config"
 curl -H "Authorization: Bearer $KV_APIKEY" \
-  "https://cf-kv.bufanx.top/v1/free-agent-hub?prefix=app_&limit=50"
-curl -X POST "https://cf-kv.bufanx.top/v1/free-agent-hub" \
+  "https://<你的域名>/v1/free-agent-hub?prefix=app_&limit=50"
+curl -X POST "https://<你的域名>/v1/free-agent-hub" \
   -H "Authorization: Bearer $KV_APIKEY" \
   -H "Content-Type: application/json" \
   --data-raw '{"keys":["site_entry","provider_config"]}'
@@ -166,12 +166,12 @@ npx wrangler kv namespace create KV     # 记下输出的 id
 npx wrangler deploy
 npx wrangler secret put KV_TOKEN        # 主令牌，写好即生效
 npx wrangler secret put ADMIN_PASSWORD  # 控制台登录密码
-npx wrangler secret put ENTRY_PATH      # 安全入口名称，如 kv-entry-7c4f9a
+npx wrangler secret put ENTRY_PATH      # 安全入口名称，自定义，如 app-entry-xxxxxx
 ```
 
 部署完成后访问 `https://<你的域名>/health`，返回 `{"ok":true,...}` 即通。控制台不在 `/`：你设置 `ENTRY_PATH` 后访问 `https://<你的域名>/<ENTRY_PATH>` 才会出现登录页，输密码后回到 `/` 才是应用列表；未登录访问 `/`、`/login` 一律 404。
 
-本仓库已接入 Workers Builds（生产分支 `main`，推 `main` 自动跑 `npx wrangler deploy`），`wrangler.toml` 里的命名空间 id 也已填好，线上地址是 `https://cf-kv.bufanx.top`。
+本仓库已接入 Workers Builds（生产分支 `main`，推 `main` 自动跑 `npx wrangler deploy`），`wrangler.toml` 里的命名空间 id 也已填好。线上域名、安全入口等配置不写进仓库，统一记录在本机 `.agents/Docs` 下。
 
 **本地开发**
 

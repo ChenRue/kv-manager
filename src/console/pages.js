@@ -308,7 +308,7 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
   border-radius: var(--radius-sm);
   box-shadow: inset 0 0 0 1px var(--border);
 }
-.key-label { font-size: var(--fs-xs); color: var(--text-faint); letter-spacing: 0.04em; }
+.key-label { min-width: 52px; font-size: var(--fs-xs); color: var(--text-faint); letter-spacing: 0.04em; }
 .key-value { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-primary); }
 
 .empty {
@@ -498,6 +498,22 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
       return parts[0] + '.' + parts[1] + '.••••••••••••';
     }
 
+    function copyButton(text, label, target) {
+      var button = el('button', 'btn btn-xs', '复制 ' + label);
+      button.type = 'button';
+      button.setAttribute('aria-label', '复制 ' + label + ' ' + target);
+      button.addEventListener('click', function () { copy(text, label); });
+      return button;
+    }
+
+    function valueRow(label, value) {
+      var row = el('div', 'app-key');
+      row.appendChild(el('span', 'key-label', label));
+      var text = el('code', 'key-value u-truncate selectable', value);
+      row.appendChild(text);
+      return { row: row, text: text };
+    }
+
     function card(app) {
       var node = el('article', 'app');
       if (app.appid === highlightId) node.classList.add('is-new');
@@ -510,21 +526,13 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
       head.appendChild(info);
 
       var idGroup = el('div', 'app-id-group');
-      var idText = el('code', 'app-id u-truncate selectable', app.appid);
-      var copyId = el('button', 'btn btn-xs', '复制 appid');
-      copyId.type = 'button';
-      copyId.setAttribute('aria-label', '复制 appid ' + app.appid);
-      copyId.addEventListener('click', function () { copy(app.appid, 'appid'); });
-      idGroup.appendChild(idText);
-      idGroup.appendChild(copyId);
+      idGroup.appendChild(el('code', 'app-id u-truncate selectable', app.appid));
+      idGroup.appendChild(copyButton(app.appid, 'appid', app.appid));
       head.appendChild(idGroup);
       node.appendChild(head);
 
-      var keyRow = el('div', 'app-key');
-      keyRow.appendChild(el('span', 'key-label', 'apikey'));
-      var keyValue = el('code', 'key-value u-truncate selectable',
-        revealed[app.appid] ? app.apikey : maskKey(app.apikey));
-      keyRow.appendChild(keyValue);
+      var key = valueRow('apikey', revealed[app.appid] ? app.apikey : maskKey(app.apikey));
+      var keyValue = key.text;
 
       var toggle = el('button', 'btn btn-xs', revealed[app.appid] ? '隐藏' : '显示');
       toggle.type = 'button';
@@ -538,14 +546,15 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
         toggle.setAttribute('aria-label', (revealed[app.appid] ? '隐藏' : '显示') + ' apikey');
       });
 
-      var copyKey = el('button', 'btn btn-xs', '复制 apikey');
-      copyKey.type = 'button';
-      copyKey.setAttribute('aria-label', '复制 apikey ' + app.appid);
-      copyKey.addEventListener('click', function () { copy(app.apikey, 'apikey'); });
+      key.row.appendChild(toggle);
+      key.row.appendChild(copyButton(app.apikey, 'apikey', app.appid));
+      node.appendChild(key.row);
 
-      keyRow.appendChild(toggle);
-      keyRow.appendChild(copyKey);
-      node.appendChild(keyRow);
+      var endpoint = window.location.origin + '/v1/' + app.appid;
+      var endpointRow = valueRow('接口地址', endpoint);
+      endpointRow.row.appendChild(copyButton(endpoint, '接口地址', app.appid));
+      node.appendChild(endpointRow.row);
+
       return node;
     }
 
