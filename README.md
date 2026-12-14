@@ -95,6 +95,7 @@ EdgeOne Pages Functions / curl / 任意后端
 | `POST` | `/logout` | 退出登录，清 Cookie 后跳回安全入口 |
 | `GET` | `/admin/api/apps` | 列出全部应用（需登录 Cookie） |
 | `POST` | `/admin/api/apps` | 新建应用，body `{"name":"..."}`，返回 appid 与 apikey（需登录 Cookie） |
+| `GET` | `/agent/api` | 接口总览：列出全部方法与调用说明（需 `AGENT_API_KEY`） |
 | `GET` | `/agent/api/apps` | 列出全部应用（需 `AGENT_API_KEY`） |
 | `POST` | `/agent/api/apps` | 新建应用，body `{"name":"..."}` |
 | `GET` | `/agent/api/apps/:appid` | 查看单个应用 |
@@ -115,7 +116,7 @@ Authorization: Bearer <apikey>
 X-KV-Token: <apikey>
 ```
 
-`apikey` 用控制台里生成的，路径里的 `<app>` 必须和 apikey 里的 appid 一致。`/admin/api` 走登录 Cookie，`/agent/api` 走 `Authorization: Bearer <AGENT_API_KEY>`（智能体用，控制台页面上可直接复制）。
+`apikey` 用控制台里生成的，路径里的 `<app>` 必须和 apikey 里的 appid 一致。`/admin/api` 走登录 Cookie，`/agent/api` 走 `Authorization: Bearer <AGENT_API_KEY>`（智能体用）。控制台里可以直接开关智能体接口、复制 api key 和一段现成提示词；关掉后 `/agent/api` 全部返回 403。
 
 智能体增删改查示例：
 
@@ -123,6 +124,7 @@ X-KV-Token: <apikey>
 KEY="Bearer <AGENT_API_KEY>"
 BASE="https://<你的域名>/agent/api/apps"
 
+curl -H "Authorization: $KEY" "https://<你的域名>/agent/api"             # 先读全部接口说明
 curl -H "Authorization: $KEY" "$BASE"                                   # 查全部
 curl -X POST -H "Authorization: $KEY" -H "Content-Type: application/json" \
   -d '{"name":"新应用"}' "$BASE"                                        # 增

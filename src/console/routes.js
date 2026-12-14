@@ -5,6 +5,7 @@ import { createApp, listApps, nameError } from "../kv/apps.js";
 import { adminPassword, clearedCookie, isLoggedIn, sessionCookie } from "./session.js";
 import { consolePage, loginPage, notFoundPage } from "./pages.js";
 import { same } from "../shared/crypto.js";
+import { readAgentEnabled, writeAgentEnabled } from "../kv/settings.js";
 
 const NO_PASSWORD = "服务端未配置 ADMIN_PASSWORD，无法登录";
 const ENTRY_PATTERN = /^[a-z0-9][a-z0-9_-]{5,63}$/i;
@@ -68,8 +69,26 @@ export async function handleAdminApi(request, env, url) {
 
   const resource = url.pathname.slice("/admin/api/".length).replace(/\/+$/, "");
   if (resource === "config" && request.method === "GET") {
-    return json({ ok: true, agentKey: String(env.AGENT_API_KEY || "").trim() });
+    return json({
+      ok: true,
+      agentKey: String(env.AGENT_API_KEY || "").trim(),
+      agentEnabled: await readAgentEnabled(env.KV),
+    });
   }
+
+  if (resource === "agent" && request.method === "POST") {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return fail("请求体不是合法 JSON", 400);
+    }
+    if (typeof body?.enabled !== "boolean") return fail("enabled 必须是布尔值", 400);
+
+    await writeAgentEnabled(env.KV, body.enabled);
+    return json({ ok: true, agentEnabled: body.enabled });
+  }
+
   if (resource !== "apps") return fail("接口不存在", 404);
 
   if (request.method === "GET") {

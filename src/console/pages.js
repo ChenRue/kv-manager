@@ -457,6 +457,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
     var toastEl = document.getElementById('toast');
     var agentKeyEl = document.getElementById('agent-key');
     var agentKeyValue = '';
+    var agentEnabled = true;
     var agentEndpoint = window.location.origin + '/agent/api/apps';
 
     var apps = [];
@@ -507,10 +508,52 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
       return value ? value.slice(0, 4) + '••••••••••••' : '未配置';
     }
 
+    function agentPrompt() {
+      return [
+        '你是 kv-manager 的运维智能体，可以增删改查应用凭据和 KV 数据。',
+        '接口地址：' + agentEndpoint,
+        'API Key：' + (agentKeyValue || '未配置') + '（每个请求头带 Authorization: Bearer <API Key>）',
+        '第一步先请求 GET ' + window.location.origin + '/agent/api 读取全部接口说明（含每个接口的参数与示例），再按说明调用，不要猜参数。',
+        '写数据要用该应用自己的 apikey，不是这个 Key。',
+      ].join('\n');
+    }
+
     function setupAgentPanel() {
+      var switchBtn = document.getElementById('agent-toggle');
+
+      function renderAgentState() {
+        switchBtn.textContent = agentEnabled ? '关闭接口' : '开启接口';
+        switchBtn.setAttribute('aria-pressed', agentEnabled ? 'true' : 'false');
+      }
+
+      renderAgentState();
+
       document.getElementById('agent-endpoint').textContent = agentEndpoint;
       document.getElementById('agent-endpoint-copy').addEventListener('click', function () {
         copy(agentEndpoint, '接口地址');
+      });
+
+      switchBtn.addEventListener('click', function () {
+        switchBtn.disabled = true;
+        fetch('/admin/api/agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ enabled: !agentEnabled }),
+        })
+          .then(function (response) { return response.ok ? response.json() : null; })
+          .then(function (data) {
+            if (!data || !data.ok) { toast('切换失败，请重试'); return; }
+            agentEnabled = data.agentEnabled;
+            renderAgentState();
+            toast(agentEnabled ? '智能体接口已开启' : '智能体接口已关闭');
+          })
+          .catch(function () { toast('网络异常，切换失败'); })
+          .finally(function () { switchBtn.disabled = false; });
+      });
+
+      document.getElementById('agent-prompt-copy').addEventListener('click', function () {
+        copy(agentPrompt(), '提示词');
       });
 
       var toggle = document.getElementById('agent-key-toggle');
@@ -533,6 +576,8 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
           if (!data || !data.ok) return;
           agentKeyValue = data.agentKey || '';
           agentKeyEl.textContent = maskSecret(agentKeyValue);
+          agentEnabled = data.agentEnabled !== false;
+          renderAgentState();
         })
         .catch(function () { /* 面板只做展示，失败不影响应用列表 */ });
     }
@@ -870,9 +915,13 @@ export function consolePage() {
   </section>
 
   <section class="section">
-    <div class="u-col">
-      <h2 class="section-title">智能体接口</h2>
-      <p class="section-sub">用这把 key 调用 REST 接口增删改查应用，不改浏览器的登录态。</p>
+    <div class="section-head">
+      <div class="u-grow u-col">
+        <h2 class="section-title">智能体接口</h2>
+        <p class="section-sub">智能体用这把 key 调 REST 接口增删改查应用，先读 <code>/agent/api</code> 拿全部接口说明。</p>
+      </div>
+      <button class="btn btn-ghost" type="button" id="agent-toggle">…</button>
+      <button class="btn" type="button" id="agent-prompt-copy">复制提示词</button>
     </div>
     <div class="app">
       <div class="app-key">

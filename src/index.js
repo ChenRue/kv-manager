@@ -37,12 +37,13 @@ export default {
     if (pathname === "/logout" && request.method === "POST") return handleLogout(request, env, url);
     if (pathname === "/") return rootPage(request, env);
 
-    const isApi = pathname.startsWith("/v1/") || pathname.startsWith("/admin/api/") || pathname.startsWith("/agent/api/");
+    const isAgent = pathname === "/agent/api" || pathname.startsWith("/agent/api/");
+    const isApi = pathname.startsWith("/v1/") || pathname.startsWith("/admin/api/") || isAgent;
     if (!isApi) return notFoundResponse();
     if (!env?.KV) return fail("服务端未绑定 KV 命名空间（wrangler.toml 的 kv_namespaces）", 500);
 
     if (pathname.startsWith("/admin/api/")) return handleAdminApi(request, env, url);
-    if (pathname.startsWith("/agent/api/")) return handleAgentApi(request, env, url);
+    if (isAgent) return handleAgentApi(request, env, url);
 
     const auth = await authorize(request, env);
     if (auth.error) return auth.error;
