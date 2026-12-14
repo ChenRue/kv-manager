@@ -1,47 +1,43 @@
 /**
- * Worker 入口：把 Cloudflare KV 暴露成带鉴权的 HTTP 接口，
- * 供 EdgeOne Pages 等没有 KV（或 KV 还在审核）的项目跨平台读写。
- *
- * 路由：/health、/v1/:app、/v1/:app/:key
+ * Worker 入口：
+ * - `/login` 安全入口，`/` 应用凭据控制台（Cookie 会话）
+ * - `/v1/:app`、`/v1/:app/:key` 带鉴权的 KV 读写接口
  */
 
-import { corsPreflight, fail, json } from "./http.js";
-import { requireAuth } from "./auth.js";
-import { isApp, keyError, listKeys, readKey, readMany, removeKey, writeKey } from "./store.js";
-
-const HELP = {
-  ok: true,
-  service: "kv-manager",
-  auth: "Authorization: Bearer <KV_TOKEN>（或 X-KV-Token 头）",
-  endpoints: {
-    "GET /health": "健康检查，无需鉴权",
-    "GET /v1/:app?prefix=&limit=&cursor=": "列出某个项目的 key，limit 1-1000，默认 100",
-    "GET /v1/:app/:key": "读取值",
-    "PUT /v1/:app/:key": "写入值，body 可为原文，或 JSON {value,expirationTtl,expiration,metadata}",
-    "DELETE /v1/:app/:key": "删除 key",
-    "POST /v1/:app": "批量读，body 为 {keys:[...]}，单次最多 100 个",
-  },
-};
+import { corsPreflight, fail, json } from "./shared/http.js";
+import { authorize } from "./api/auth.js";
+import { entryPage, handleAdminApi, handleLogin, handleLogout, rootPage } from "./console/routes.js";
+import { isApp, keyError, listKeys, readKey, readMany, removeKey, writeKey } from "./kv/store.js";
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
     if (request.method === "OPTIONS") return corsPreflight();
-    if (url.pathname === "/health") return json({ ok: true, service: "kv-manager" });
-    if (url.pathname === "/") return json(HELP);
-    if (!url.pathname.startsWith("/v1/")) return fail("接口不存在", 404);
+    if (pathname === "/health") return json({ ok: true, service: "kv-manager" });
 
+    if (pathname === "/login") {
+      return request.method === "POST" ? handleLogin(request, env, url) : entryPage(request, env);
+    }
+    if (pathname === "/logout" && request.method === "POST") return handleLogout(request, env, url);
+    if (pathname === "/") return rootPage(request, env);
+
+    const isApi = pathname.startsWith("/v1/") || pathname.startsWith("/admin/api/");
+    if (!isApi) return fail("接口不存在", 404);
     if (!env?.KV) return fail("服务端未绑定 KV 命名空间（wrangler.toml 的 kv_namespaces）", 500);
 
-    const denied = requireAuth(request, env);
-    if (denied) return denied;
+    if (pathname.startsWith("/admin/api/")) return handleAdminApi(request, env, url);
 
-    const target = parseTarget(url.pathname);
+    const auth = await authorize(request, env);
+    if (auth.error) return auth.error;
+
+    const target = parseTarget(pathname);
     if (!target) return fail("路径编码不合法", 400);
 
     const { app, key } = target;
     if (!isApp(app)) return fail("app 只能用小写字母、数字、下划线、短横线（1-40 位，且不以符号开头）", 400);
+    if (auth.app && auth.app !== app) return fail("该 apikey 只能访问自己的 app", 403);
 
     if (!key) {
       if (request.method === "GET") {

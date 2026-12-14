@@ -2,18 +2,20 @@
 
 > 把 Cloudflare KV 包成一套带鉴权的 HTTP 接口，让 EdgeOne Pages 等平台上的项目远程读写同一份存储。
 
-EdgeOne 的 KV 开通要审核、下发慢，本地的 `functions/` 又拿不到可用的命名空间。这里用单个 Cloudflare Worker 把 KV 暴露成 REST 接口：所有项目共用一套令牌，靠路径里的 `<app>` 前缀隔离数据；再配一个仿 KV 绑定的客户端，EdgeOne 项目里把 `kv` 换成它就能跑。
+EdgeOne 的 KV 开通要审核、下发慢，本地的 `functions/` 又拿不到可用的命名空间。这里用单个 Cloudflare Worker 把 KV 暴露成 REST 接口：数据靠路径里的 `<app>` 前缀隔离；再带一个登录后才能进的凭据控制台，按应用发 appid 与 apikey；最后配一个仿 KV 绑定的客户端，EdgeOne 项目里把 `kv` 换成它就能跑。
 
 ---
 
 ## 功能特性
 
-- 一套 Worker 一套令牌，多个项目按 `/v1/<app>/<key>` 前缀隔离，互不串数据
+- 一个 Worker 管所有项目，数据按 `/v1/<app>/<key>` 前缀隔离，互不串数据
+- 凭据控制台：`/login` 输密码进入，回到 `/` 看应用列表，输入名称即生成 appid 与 apikey
+- 每个 apikey 绑定自己的 appid：拿 A 的 apikey 访问 B 的路径直接 403
 - 提供 `client/kv-client.js`：`get` / `put` / `delete` / `list` 与 KV 绑定同形，可直接替换 EdgeOne Pages 的 KV
 - 写值支持 TTL、绝对过期时间与 metadata，读值带回 metadata
 - 列表支持 `prefix` + 游标翻页，批量读一次请求取多个 key（上限 100）
-- 令牌走 Worker secret，接口无状态，不落库、不写盘
-- `GET /` 返回自描述路由表，`GET /health` 免鉴权，便于探活
+- 令牌与登录密码都走 Worker secret，接口无状态，不落库、不写盘
+- `GET /health` 免鉴权便于探活；`GET /` 未登录时跳转 `/login`
 
 ---
 
@@ -36,10 +38,19 @@ kv-manager/
 ├── wrangler.toml           # Worker 配置：入口、KV 命名空间绑定
 ├── .dev.vars.example       # 本地凭证模板（.dev.vars 不入库）
 ├── src/
-│   ├── index.js            # 路由分发、参数校验、批量接口
-│   ├── http.js             # JSON 响应、错误包装、CORS
-│   ├── auth.js             # Bearer 令牌校验（定长比较）
-│   └── store.js            # KV 读写、`<app>:` 前缀隔离、列表翻页
+│   ├── index.js            # 入口：路由分发、参数校验、批量接口
+│   ├── api/
+│   │   └── auth.js         # 主令牌与应用 apikey 校验、app 权限收敛
+│   ├── console/
+│   │   ├── routes.js       # 控制台路由：登录/退出、应用凭据接口
+│   │   ├── session.js      # 登录态：HMAC 签名 Cookie
+│   │   └── pages.js        # 登录页与控制台页面（内联样式与脚本）
+│   ├── kv/
+│   │   ├── store.js        # KV 读写、`<app>:` 前缀隔离、列表翻页
+│   │   └── apps.js         # 应用注册表：appid/apikey 生成与列表
+│   └── shared/
+│       ├── http.js         # JSON/HTML 响应、错误包装、CORS
+│       └── crypto.js       # 定长比较、随机串、HMAC
 ├── client/
 │   └── kv-client.js        # 给其他项目复用的远程 KV 客户端
 └── README.md
@@ -50,15 +61,20 @@ kv-manager/
 ## 核心实现逻辑
 
 ```text
+控制台：/login 输密码 → 回到 / 看应用列表 → 输入名称 → 生成 appid 与 apikey
 EdgeOne Pages Functions / curl / 任意后端
-   ├─ Authorization: Bearer <KV_TOKEN>
+   ├─ Authorization: Bearer <apikey>
    └─ https://kv-manager.<子域>.workers.dev/v1/<app>/<key>
-        └─ Worker：校验令牌 → 拼物理 key `<app>:<key>` → env.KV
+        └─ Worker：校验 apikey → 拼物理 key `<app>:<key>` → env.KV
 ```
 
-**前缀隔离**。整个 Worker 只绑定一个 KV 命名空间，物理 key 统一是 `<app>:<key>`，`app` 取项目名（小写字母、数字、下划线、短横线）。这样新增项目不用改 `wrangler.toml`、不用再建命名空间，也不会和别人的 key 撞车；返回给调用方的 key 已经去掉前缀，看起来和原生 KV 一致。
+**前缀隔离**。整个 Worker 只绑定一个 KV 命名空间，物理 key 统一是 `<app>:<key>`，`app` 就是控制台生成的 appid。这样新增项目不用改 `wrangler.toml`、不用再建命名空间，也不会和别人的 key 撞车；返回给调用方的 key 已经去掉前缀，看起来和原生 KV 一致。
 
-**令牌**。`KV_TOKEN` 通过 `wrangler secret put` 注入，比较时走定长循环，不按字符提前返回。所有项目共用同一个令牌，隔离靠路径前缀而不是凭据。
+**应用与凭据**。控制台新建应用时把记录写成 KV 的 `_app:<appid>`，value 是 `{appid,name,apikey,createdAt}`。`_app:` 不是合法的 app 前缀（app 必须以小写字母或数字开头），所以注册表不会出现在 `/v1` 接口里，也不占用任何应用的数据空间。apikey 形如 `kv.<appid>.<32 位随机 hex>`，自带 appid，鉴权时直接按 appid 取记录比对，不用遍历注册表。名称里的 ASCII 片段会转成 appid（`My Demo App` → `my-demo-app`），中文等无法转写时退回 `app-` 加随机短码。
+
+**令牌**。`KV_TOKEN` 是主令牌，仍然可以访问全部 app，用 `wrangler secret put` 注入；各项目下发的是自己那把 apikey。两种令牌都用定长循环比较，不按字符提前返回。用 apikey 访问别人的 app 返回 403，不是 401，方便区分「令牌错」和「越权」。
+
+**登录态**。`ADMIN_PASSWORD` 是控制台密码（未设置时退回 `KV_TOKEN`），登录成功后写一个 HMAC-SHA256 签名的 Cookie（`<过期秒>.<签名>`，12 小时），HttpOnly + SameSite=Lax，服务端不存会话。签名或过期时间被改过一律按未登录处理。
 
 **写入体两种形态**。`Content-Type` 不是 JSON，或 JSON 里没有 `value` 字段时，整段 body 就是值；JSON 信封 `{value, expirationTtl, expiration, metadata}` 则用来带 TTL / 过期时间 / metadata。`expirationTtl` 最小 60 秒，与 Cloudflare KV 的下限一致。
 
@@ -70,7 +86,12 @@ EdgeOne Pages Functions / curl / 任意后端
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/` | 路由表与鉴权说明 |
+| `GET` | `/` | 控制台页面；未登录跳转 `/login` |
+| `GET` | `/login` | 安全入口（登录页），已登录跳转 `/` |
+| `POST` | `/login` | 表单提交密码，成功后写会话 Cookie 并回到 `/` |
+| `POST` | `/logout` | 退出登录，清 Cookie 后跳回 `/login` |
+| `GET` | `/admin/api/apps` | 列出全部应用（需登录 Cookie） |
+| `POST` | `/admin/api/apps` | 新建应用，body `{"name":"..."}`，返回 appid 与 apikey（需登录 Cookie） |
 | `GET` | `/health` | 健康检查，免鉴权，返回 `{"ok":true,"service":"kv-manager"}` |
 | `GET` | `/v1/:app?prefix=&limit=&cursor=` | 列出某个项目的 key，`limit` 1-1000，默认 100 |
 | `GET` | `/v1/:app/:key` | 读取值，key 允许带 `/`；不存在返回 404 |
@@ -79,35 +100,37 @@ EdgeOne Pages Functions / curl / 任意后端
 | `POST` | `/v1/:app` | 批量读，body `{"keys":[...]}`，单次最多 100 个 |
 | `OPTIONS` | 任意 | 跨域预检，返回 204 |
 
-除 `/health`、`/` 与预检外，其余请求都必须带下列任一凭证：
+`/v1` 下的请求必须带下列任一凭证：
 
 ```text
-Authorization: Bearer <KV_TOKEN>
-X-KV-Token: <KV_TOKEN>
+Authorization: Bearer <apikey>
+X-KV-Token: <apikey>
 ```
+
+`apikey` 用控制台里生成的；主令牌 `KV_TOKEN` 也能用，只是不限 app。`/admin/api` 走登录 Cookie，不接受令牌。
 
 常用写法：
 
 ```bash
-# 写原文
+# 写原文（KV_APIKEY 是控制台里 free-agent-hub 那把 apikey）
 curl -X PUT "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub/site_entry" \
-  -H "Authorization: Bearer $KV_TOKEN" \
+  -H "Authorization: Bearer $KV_APIKEY" \
   -H "Content-Type: text/plain" \
   --data-raw "我的入口口令"
 
 # 写 JSON 并带 TTL
 curl -X PUT "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub/provider_config" \
-  -H "Authorization: Bearer $KV_TOKEN" \
+  -H "Authorization: Bearer $KV_APIKEY" \
   -H "Content-Type: application/json" \
   --data-raw '{"value":"{\"providers\":[]}","expirationTtl":86400}'
 
 # 读 / 列 / 批量读
-curl -H "Authorization: Bearer $KV_TOKEN" \
+curl -H "Authorization: Bearer $KV_APIKEY" \
   "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub/provider_config"
-curl -H "Authorization: Bearer $KV_TOKEN" \
+curl -H "Authorization: Bearer $KV_APIKEY" \
   "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub?prefix=app_&limit=50"
 curl -X POST "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub" \
-  -H "Authorization: Bearer $KV_TOKEN" \
+  -H "Authorization: Bearer $KV_APIKEY" \
   -H "Content-Type: application/json" \
   --data-raw '{"keys":["site_entry","provider_config"]}'
 ```
@@ -122,7 +145,8 @@ curl -X POST "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub" \
 | `main` | `src/index.js` |
 | `kv_namespaces.binding` | `KV` |
 | `kv_namespaces.id` | `wrangler kv namespace create KV` 输出的 id |
-| secret `KV_TOKEN` | 与调用方约定的管理令牌 |
+| secret `KV_TOKEN` | 主令牌，可读写全部 app |
+| secret `ADMIN_PASSWORD` | 控制台登录密码，不设置则退回 `KV_TOKEN` |
 
 ---
 
@@ -136,10 +160,11 @@ cd kv-manager
 npx wrangler kv namespace create KV     # 记下输出的 id
 # 把 id 填进 wrangler.toml 的 [[kv_namespaces]]，替换 REPLACE_WITH_KV_NAMESPACE_ID
 npx wrangler deploy
-npx wrangler secret put KV_TOKEN        # 输入令牌，写好即生效
+npx wrangler secret put KV_TOKEN        # 主令牌，写好即生效
+npx wrangler secret put ADMIN_PASSWORD  # 控制台登录密码
 ```
 
-部署完成后访问 `https://kv-manager.<子域>.workers.dev/health`，返回 `{"ok":true,...}` 即通。
+部署完成后访问 `https://kv-manager.<子域>.workers.dev/health`，返回 `{"ok":true,...}` 即通；访问根路径会跳到 `/login`，输密码进控制台，新建第一个应用就能拿到 appid 与 apikey。
 
 本仓库已接入 Workers Builds（生产分支 `main`，推 `main` 自动跑 `npx wrangler deploy`），`wrangler.toml` 里的命名空间 id 也已填好，线上地址是 `https://kv-manager.shengruisong.workers.dev`。
 
@@ -147,7 +172,7 @@ npx wrangler secret put KV_TOKEN        # 输入令牌，写好即生效
 
 ```bash
 cd kv-manager
-cp .dev.vars.example .dev.vars          # 填 KV_TOKEN
+cp .dev.vars.example .dev.vars          # 填 KV_TOKEN 与 ADMIN_PASSWORD
 npx wrangler dev                        # 默认 http://localhost:8787
 ```
 
@@ -156,7 +181,7 @@ npx wrangler dev                        # 默认 http://localhost:8787
 **接入 EdgeOne 项目**
 
 1. 把 [client/kv-client.js](client/kv-client.js) 复制到目标项目的 `functions/_lib/` 下
-2. 在 EdgeOne 项目里配置环境变量 `KV_ENDPOINT`（Worker 域名）与 `KV_TOKEN`
+2. 在 EdgeOne 项目里配置环境变量 `KV_ENDPOINT`（Worker 域名）与 `KV_TOKEN`（该应用在控制台生成的 apikey）
 3. 把原来直接取绑定的地方换成「有绑定用绑定，没有就退回远程」
 
 以 `free-agent-hub` 为例，`functions/_lib/kv.js` 旁边加一个入口：
@@ -180,14 +205,14 @@ export function resolveStore(env) {
 }
 ```
 
-之后把 `resolveKV(env)` 的调用改成 `resolveStore(env)` 即可，`readJSON` / `listApps` / `putApp` 这些上层代码一行都不用动。`app` 取项目名，同一项目永远用同一个值，否则读不到之前写的数据。
+之后把 `resolveKV(env)` 的调用改成 `resolveStore(env)` 即可，`readJSON` / `listApps` / `putApp` 这些上层代码一行都不用动。`app` 必须和控制台生成 apikey 时的 appid 一致，否则读不到之前写的数据。
 
 ---
 
 ## 如何关闭
 
 - 停止服务：`npx wrangler delete`，或在控制台删除 Worker
-- 立即失效所有调用方：`npx wrangler secret put KV_TOKEN` 换一个新值，未更新的调用方立刻 401
+- 立即失效调用方：在控制台里不再下发对应 apikey；要一次性作废全部调用方，换 `KV_TOKEN` 或删掉 `_app:<appid>` 记录，未更新的调用方立刻 401
 - 只清数据：在控制台进入该 KV 命名空间按前缀（`<app>:`）删除，不影响 Worker 本身
 - 本地停服：`Ctrl+C` 结束 `wrangler dev`
 
@@ -197,7 +222,15 @@ export function resolveStore(env) {
 
 **Q：返回 401「令牌无效」**
 
-- `KV_TOKEN` 没写入或带了空格换行；`echo -n "$KV_TOKEN" | wc -c` 核对长度，重新 `wrangler secret put KV_TOKEN`
+- 用的是主令牌还是 apikey？主令牌没写入或带了空格换行时用 `wrangler secret put KV_TOKEN` 重新写；apikey 请从控制台复制完整串（`kv.<appid>.<32 位 hex>`），少一段也会 401
+
+**Q：返回 403「该 apikey 只能访问自己的 app」**
+
+- 路径里的 `<app>` 和 apikey 里的 appid 不一致。要么把路径改成自己的 appid，要么用主令牌 `KV_TOKEN`
+
+**Q：控制台一直跳回登录页**
+
+- Cookie 是 HMAC 签名的，改过 `ADMIN_PASSWORD` 旧 Cookie 立即失效；重新登录即可。若根本没设 `ADMIN_PASSWORD`，登录密码会退回 `KV_TOKEN`
 
 **Q：返回 500「服务端未绑定 KV 命名空间」**
 
@@ -217,11 +250,11 @@ export function resolveStore(env) {
 
 **Q：会不会被人扫到接口**
 
-- 没有令牌一律 401，但 Worker 域名是公开的，令牌不要写进前端页面或公开仓库；泄露后换 `KV_TOKEN` 即可
+- 没有令牌一律 401，控制台没登录一律跳 `/login`；但 Worker 域名是公开的，apikey 不要写进前端页面或公开仓库，泄露了就在控制台重新生成对应应用
 
 **Q：能不能直接给浏览器用**
 
-- 可以，已带 `Access-Control-Allow-Origin: *`。但令牌会暴露在前端，只建议自己本机调试时这样做
+- 可以，已带 `Access-Control-Allow-Origin: *`。但 apikey 会暴露在前端，只建议自己本机调试时这样做
 
 **Q：一个 key 能放多大**
 

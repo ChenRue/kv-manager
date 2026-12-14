@@ -12,7 +12,8 @@
  *   }
  *
  * 环境变量：KV_ENDPOINT 填 Worker 域名（https://kv-manager.xxx.workers.dev），
- * KV_TOKEN 填与 Worker 端一致的令牌。app 就是前缀，取项目名即可。
+ * KV_TOKEN 填控制台里为该应用生成的 apikey（主令牌 KV_TOKEN 也能用，但不建议下发到各项目）。
+ * app 就是前缀，必须和生成 apikey 时的 appid 一致。
  */
 
 const trimSlash = value => String(value || "").replace(/\/+$/, "");

@@ -18,3 +18,18 @@ export const fail = (error, status = 400) => json({ ok: false, error }, status);
 
 /** 跨域预检 */
 export const corsPreflight = () => new Response(null, { status: 204, headers: CORS_HEADERS });
+
+/** 控制台页面：不缓存，内联样式与脚本，只允许同源请求 */
+const PAGE_HEADERS = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy":
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'; form-action 'self'; base-uri 'none'",
+};
+
+export const html = (body, status = 200) => new Response(body, { status, headers: PAGE_HEADERS });
+
+export const redirect = (location, extra = {}) =>
+  new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store", ...extra } });
