@@ -67,6 +67,9 @@ export async function handleAdminApi(request, env, url) {
   if (!(await isLoggedIn(request, env))) return fail("登录已失效，请重新登录", 401);
 
   const resource = url.pathname.slice("/admin/api/".length).replace(/\/+$/, "");
+  if (resource === "config" && request.method === "GET") {
+    return json({ ok: true, agentKey: String(env.AGENT_API_KEY || "").trim() });
+  }
   if (resource !== "apps") return fail("接口不存在", 404);
 
   if (request.method === "GET") {

@@ -95,6 +95,11 @@ EdgeOne Pages Functions / curl / 任意后端
 | `POST` | `/logout` | 退出登录，清 Cookie 后跳回安全入口 |
 | `GET` | `/admin/api/apps` | 列出全部应用（需登录 Cookie） |
 | `POST` | `/admin/api/apps` | 新建应用，body `{"name":"..."}`，返回 appid 与 apikey（需登录 Cookie） |
+| `GET` | `/agent/api/apps` | 列出全部应用（需 `AGENT_API_KEY`） |
+| `POST` | `/agent/api/apps` | 新建应用，body `{"name":"..."}` |
+| `GET` | `/agent/api/apps/:appid` | 查看单个应用 |
+| `PATCH` | `/agent/api/apps/:appid` | 改名 `{"name":"新名字"}`，或换 apikey `{"rotateKey":true}`，可同时传 |
+| `DELETE` | `/agent/api/apps/:appid` | 删除应用记录（不动该 app 已存的数据） |
 | `GET` | `/health` | 健康检查，免鉴权，返回 `{"ok":true,"service":"kv-manager"}` |
 | `GET` | `/v1/:app?prefix=&limit=&cursor=` | 列出某个项目的 key，`limit` 1-1000，默认 100 |
 | `GET` | `/v1/:app/:key` | 读取值，key 允许带 `/`；不存在返回 404 |
@@ -110,7 +115,21 @@ Authorization: Bearer <apikey>
 X-KV-Token: <apikey>
 ```
 
-`apikey` 用控制台里生成的，路径里的 `<app>` 必须和 apikey 里的 appid 一致。`/admin/api` 走登录 Cookie，不接受 apikey。
+`apikey` 用控制台里生成的，路径里的 `<app>` 必须和 apikey 里的 appid 一致。`/admin/api` 走登录 Cookie，`/agent/api` 走 `Authorization: Bearer <AGENT_API_KEY>`（智能体用，控制台页面上可直接复制）。
+
+智能体增删改查示例：
+
+```bash
+KEY="Bearer <AGENT_API_KEY>"
+BASE="https://<你的域名>/agent/api/apps"
+
+curl -H "Authorization: $KEY" "$BASE"                                   # 查全部
+curl -X POST -H "Authorization: $KEY" -H "Content-Type: application/json" \
+  -d '{"name":"新应用"}' "$BASE"                                        # 增
+curl -X PATCH -H "Authorization: $KEY" -H "Content-Type: application/json" \
+  -d '{"name":"改名","rotateKey":true}' "$BASE/<appid>"                 # 改
+curl -X DELETE -H "Authorization: $KEY" "$BASE/<appid>"                 # 删
+```
 
 常用写法：
 
@@ -149,6 +168,7 @@ curl -X POST "https://<你的域名>/v1/free-agent-hub" \
 | `kv_namespaces.binding` | `KV` |
 | `kv_namespaces.id` | `wrangler kv namespace create KV` 输出的 id |
 | secret `ADMIN_PASSWORD` | 控制台登录密码 |
+| secret `AGENT_API_KEY` | 智能体调用 `/agent/api/apps` 的密钥 |
 | 变量 `ENTRY_PATH` | 安全入口名称，访问 `/<ENTRY_PATH>` 才出现登录页；不设置则入口关闭（全 404） |
 
 ---
@@ -164,6 +184,7 @@ npx wrangler kv namespace create KV     # 记下输出的 id
 # 把 id 填进 wrangler.toml 的 [[kv_namespaces]]，替换 REPLACE_WITH_KV_NAMESPACE_ID
 npx wrangler deploy
 npx wrangler secret put ADMIN_PASSWORD  # 控制台登录密码
+npx wrangler secret put AGENT_API_KEY   # 智能体接口密钥
 npx wrangler secret put ENTRY_PATH      # 安全入口名称，自定义，如 app-entry-xxxxxx
 ```
 
@@ -175,7 +196,7 @@ npx wrangler secret put ENTRY_PATH      # 安全入口名称，自定义，如 a
 
 ```bash
 cd kv-manager
-cp .dev.vars.example .dev.vars          # 填 ADMIN_PASSWORD 与 ENTRY_PATH
+cp .dev.vars.example .dev.vars          # 填 ADMIN_PASSWORD、AGENT_API_KEY 与 ENTRY_PATH
 npx wrangler dev                        # 默认 http://localhost:8787
 ```
 

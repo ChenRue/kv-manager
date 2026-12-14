@@ -70,6 +70,23 @@ export async function createApp(kv, name) {
   return record;
 }
 
+/** 改名或换 apikey；appid 是数据前缀，不允许改 */
+export async function updateApp(kv, appid, patch = {}) {
+  const record = await readApp(kv, appid);
+  if (!record) return null;
+
+  const next = { ...record };
+  if (typeof patch.name === "string" && patch.name.trim()) next.name = patch.name.trim();
+  if (patch.rotateKey) next.apikey = makeAppKey(appid);
+
+  await kv.put(registryKey(appid), JSON.stringify(next));
+  return next;
+}
+
+export async function removeApp(kv, appid) {
+  await kv.delete(registryKey(appid));
+}
+
 /** 名称里的 ASCII 片段做 appid；中文等无法转写时退回随机短码 */
 const slugOf = name => name
   .toLowerCase()

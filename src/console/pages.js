@@ -455,6 +455,9 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
     var submitEl = document.getElementById('create-submit');
     var createBtn = document.getElementById('create-btn');
     var toastEl = document.getElementById('toast');
+    var agentKeyEl = document.getElementById('agent-key');
+    var agentKeyValue = '';
+    var agentEndpoint = window.location.origin + '/agent/api/apps';
 
     var apps = [];
     var revealed = {};
@@ -498,6 +501,40 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
       var parts = String(key).split('.');
       if (parts.length < 3) return '••••••••';
       return parts[0] + '.' + parts[1] + '.••••••••••••';
+    }
+
+    function maskSecret(value) {
+      return value ? value.slice(0, 4) + '••••••••••••' : '未配置';
+    }
+
+    function setupAgentPanel() {
+      document.getElementById('agent-endpoint').textContent = agentEndpoint;
+      document.getElementById('agent-endpoint-copy').addEventListener('click', function () {
+        copy(agentEndpoint, '接口地址');
+      });
+
+      var toggle = document.getElementById('agent-key-toggle');
+      toggle.addEventListener('click', function () {
+        if (!agentKeyValue) { toast('服务端未配置 AGENT_API_KEY'); return; }
+        var shown = agentKeyEl.getAttribute('data-shown') === 'true';
+        agentKeyEl.textContent = shown ? maskSecret(agentKeyValue) : agentKeyValue;
+        agentKeyEl.setAttribute('data-shown', shown ? 'false' : 'true');
+        toggle.textContent = shown ? '显示' : '隐藏';
+      });
+
+      document.getElementById('agent-key-copy').addEventListener('click', function () {
+        if (!agentKeyValue) { toast('服务端未配置 AGENT_API_KEY'); return; }
+        copy(agentKeyValue, 'api key');
+      });
+
+      fetch('/admin/api/config', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (data) {
+          if (!data || !data.ok) return;
+          agentKeyValue = data.agentKey || '';
+          agentKeyEl.textContent = maskSecret(agentKeyValue);
+        })
+        .catch(function () { /* 面板只做展示，失败不影响应用列表 */ });
     }
 
     function copyButton(text, label, target) {
@@ -740,6 +777,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
         .finally(function () { setBusy(false); });
     });
 
+    setupAgentPanel();
     load();
   })();
 `;
@@ -829,6 +867,26 @@ export function consolePage() {
       <button class="btn btn-primary" id="create-btn" type="button">新建应用</button>
     </div>
     <div class="stack" id="list"></div>
+  </section>
+
+  <section class="section">
+    <div class="u-col">
+      <h2 class="section-title">智能体接口</h2>
+      <p class="section-sub">用这把 key 调用 REST 接口增删改查应用，不改浏览器的登录态。</p>
+    </div>
+    <div class="app">
+      <div class="app-key">
+        <span class="key-label">接口</span>
+        <code class="key-value u-truncate selectable" id="agent-endpoint"></code>
+        <button class="btn btn-xs" type="button" id="agent-endpoint-copy">复制接口</button>
+      </div>
+      <div class="app-key">
+        <span class="key-label">api key</span>
+        <code class="key-value u-truncate selectable" id="agent-key">••••••••</code>
+        <button class="btn btn-xs" type="button" id="agent-key-toggle">显示</button>
+        <button class="btn btn-xs" type="button" id="agent-key-copy">复制 api key</button>
+      </div>
+    </div>
   </section>
 </main>
 
