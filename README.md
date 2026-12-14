@@ -9,13 +9,14 @@ EdgeOne 的 KV 开通要审核、下发慢，本地的 `functions/` 又拿不到
 ## 功能特性
 
 - 一个 Worker 管所有项目，数据按 `/v1/<app>/<key>` 前缀隔离，互不串数据
-- 凭据控制台：`/login` 输密码进入，回到 `/` 看应用列表，输入名称即生成 appid 与 apikey
+- 安全入口：只有访问 `/<ENTRY_PATH>` 才出现登录页，`/`、`/login` 等猜测路径一律 404
+- 凭据控制台：入口输密码 → 回到 `/` 看应用列表 → 输入名称即生成 appid 与 apikey
 - 每个 apikey 绑定自己的 appid：拿 A 的 apikey 访问 B 的路径直接 403
 - 提供 `client/kv-client.js`：`get` / `put` / `delete` / `list` 与 KV 绑定同形，可直接替换 EdgeOne Pages 的 KV
 - 写值支持 TTL、绝对过期时间与 metadata，读值带回 metadata
 - 列表支持 `prefix` + 游标翻页，批量读一次请求取多个 key（上限 100）
-- 令牌与登录密码都走 Worker secret，接口无状态，不落库、不写盘
-- `GET /health` 免鉴权便于探活；`GET /` 未登录时跳转 `/login`
+- 令牌、登录密码与入口路径都走 Worker secret/变量，接口无状态，不落库、不写盘
+- `GET /health` 免鉴权便于探活；未登录访问 `/` 直接 404，不暴露控制台存在
 
 ---
 
@@ -42,7 +43,7 @@ kv-manager/
 │   ├── api/
 │   │   └── auth.js         # 主令牌与应用 apikey 校验、app 权限收敛
 │   ├── console/
-│   │   ├── routes.js       # 控制台路由：登录/退出、应用凭据接口
+│   │   ├── routes.js       # 控制台路由：安全入口、退出、应用凭据接口
 │   │   ├── session.js      # 登录态：HMAC 签名 Cookie
 │   │   └── pages.js        # 登录页与控制台页面（内联样式与脚本）
 │   ├── kv/
@@ -61,10 +62,10 @@ kv-manager/
 ## 核心实现逻辑
 
 ```text
-控制台：/login 输密码 → 回到 / 看应用列表 → 输入名称 → 生成 appid 与 apikey
+控制台：/<ENTRY_PATH> 输密码 → 回到 / 看应用列表 → 输入名称 → 生成 appid 与 apikey
 EdgeOne Pages Functions / curl / 任意后端
    ├─ Authorization: Bearer <apikey>
-   └─ https://kv-manager.<子域>.workers.dev/v1/<app>/<key>
+   └─ https://cf-kv.bufanx.top/v1/<app>/<key>
         └─ Worker：校验 apikey → 拼物理 key `<app>:<key>` → env.KV
 ```
 
@@ -76,6 +77,8 @@ EdgeOne Pages Functions / curl / 任意后端
 
 **登录态**。`ADMIN_PASSWORD` 是控制台密码（未设置时退回 `KV_TOKEN`），登录成功后写一个 HMAC-SHA256 签名的 Cookie（`<过期秒>.<签名>`，12 小时），HttpOnly + SameSite=Lax，服务端不存会话。签名或过期时间被改过一律按未登录处理。
 
+**安全入口**。登录页挂在 `/<ENTRY_PATH>`，路径名由 Worker 变量 `ENTRY_PATH` 决定（只写名称，8 位以上字母数字，不符合规则视为未配置）。未登录访问 `/`、访问 `/login` 或其他任何猜测路径都返回纯文本 404，页面里没有任何指向入口的链接；只有入口地址正确时才会渲染登录表单。登录成功回到 `/` 才是控制台；换掉 `ENTRY_PATH` 或 `ADMIN_PASSWORD` 后旧入口与旧 Cookie 立即失效。
+
 **写入体两种形态**。`Content-Type` 不是 JSON，或 JSON 里没有 `value` 字段时，整段 body 就是值；JSON 信封 `{value, expirationTtl, expiration, metadata}` 则用来带 TTL / 过期时间 / metadata。`expirationTtl` 最小 60 秒，与 Cloudflare KV 的下限一致。
 
 **列表**。游标由 Cloudflare 生成，Worker 只把 `cursor` 原样透传，不自己编解码；返回体同时给 `list_complete`，客户端再补一个 `complete` 兼容 EdgeOne 的写法。
@@ -86,10 +89,10 @@ EdgeOne Pages Functions / curl / 任意后端
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/` | 控制台页面；未登录跳转 `/login` |
-| `GET` | `/login` | 安全入口（登录页），已登录跳转 `/` |
-| `POST` | `/login` | 表单提交密码，成功后写会话 Cookie 并回到 `/` |
-| `POST` | `/logout` | 退出登录，清 Cookie 后跳回 `/login` |
+| `GET` | `/` | 控制台首页；未登录直接 404（只认安全入口） |
+| `GET` | `/<ENTRY_PATH>` | 安全入口（登录页），已登录跳转 `/` |
+| `POST` | `/<ENTRY_PATH>` | 表单提交密码，成功后写会话 Cookie 并回到 `/` |
+| `POST` | `/logout` | 退出登录，清 Cookie 后跳回安全入口 |
 | `GET` | `/admin/api/apps` | 列出全部应用（需登录 Cookie） |
 | `POST` | `/admin/api/apps` | 新建应用，body `{"name":"..."}`，返回 appid 与 apikey（需登录 Cookie） |
 | `GET` | `/health` | 健康检查，免鉴权，返回 `{"ok":true,"service":"kv-manager"}` |
@@ -113,23 +116,23 @@ X-KV-Token: <apikey>
 
 ```bash
 # 写原文（KV_APIKEY 是控制台里 free-agent-hub 那把 apikey）
-curl -X PUT "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub/site_entry" \
+curl -X PUT "https://cf-kv.bufanx.top/v1/free-agent-hub/site_entry" \
   -H "Authorization: Bearer $KV_APIKEY" \
   -H "Content-Type: text/plain" \
   --data-raw "我的入口口令"
 
 # 写 JSON 并带 TTL
-curl -X PUT "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub/provider_config" \
+curl -X PUT "https://cf-kv.bufanx.top/v1/free-agent-hub/provider_config" \
   -H "Authorization: Bearer $KV_APIKEY" \
   -H "Content-Type: application/json" \
   --data-raw '{"value":"{\"providers\":[]}","expirationTtl":86400}'
 
 # 读 / 列 / 批量读
 curl -H "Authorization: Bearer $KV_APIKEY" \
-  "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub/provider_config"
+  "https://cf-kv.bufanx.top/v1/free-agent-hub/provider_config"
 curl -H "Authorization: Bearer $KV_APIKEY" \
-  "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub?prefix=app_&limit=50"
-curl -X POST "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub" \
+  "https://cf-kv.bufanx.top/v1/free-agent-hub?prefix=app_&limit=50"
+curl -X POST "https://cf-kv.bufanx.top/v1/free-agent-hub" \
   -H "Authorization: Bearer $KV_APIKEY" \
   -H "Content-Type: application/json" \
   --data-raw '{"keys":["site_entry","provider_config"]}'
@@ -147,6 +150,7 @@ curl -X POST "https://kv-manager.<子域>.workers.dev/v1/free-agent-hub" \
 | `kv_namespaces.id` | `wrangler kv namespace create KV` 输出的 id |
 | secret `KV_TOKEN` | 主令牌，可读写全部 app |
 | secret `ADMIN_PASSWORD` | 控制台登录密码，不设置则退回 `KV_TOKEN` |
+| 变量 `ENTRY_PATH` | 安全入口名称，访问 `/<ENTRY_PATH>` 才出现登录页；不设置则入口关闭（全 404） |
 
 ---
 
@@ -162,17 +166,18 @@ npx wrangler kv namespace create KV     # 记下输出的 id
 npx wrangler deploy
 npx wrangler secret put KV_TOKEN        # 主令牌，写好即生效
 npx wrangler secret put ADMIN_PASSWORD  # 控制台登录密码
+npx wrangler secret put ENTRY_PATH      # 安全入口名称，如 kv-entry-7c4f9a
 ```
 
-部署完成后访问 `https://kv-manager.<子域>.workers.dev/health`，返回 `{"ok":true,...}` 即通；访问根路径会跳到 `/login`，输密码进控制台，新建第一个应用就能拿到 appid 与 apikey。
+部署完成后访问 `https://<你的域名>/health`，返回 `{"ok":true,...}` 即通。控制台不在 `/`：你设置 `ENTRY_PATH` 后访问 `https://<你的域名>/<ENTRY_PATH>` 才会出现登录页，输密码后回到 `/` 才是应用列表；未登录访问 `/`、`/login` 一律 404。
 
-本仓库已接入 Workers Builds（生产分支 `main`，推 `main` 自动跑 `npx wrangler deploy`），`wrangler.toml` 里的命名空间 id 也已填好，线上地址是 `https://kv-manager.shengruisong.workers.dev`。
+本仓库已接入 Workers Builds（生产分支 `main`，推 `main` 自动跑 `npx wrangler deploy`），`wrangler.toml` 里的命名空间 id 也已填好，线上地址是 `https://cf-kv.bufanx.top`。
 
 **本地开发**
 
 ```bash
 cd kv-manager
-cp .dev.vars.example .dev.vars          # 填 KV_TOKEN 与 ADMIN_PASSWORD
+cp .dev.vars.example .dev.vars          # 填 KV_TOKEN、ADMIN_PASSWORD 与 ENTRY_PATH
 npx wrangler dev                        # 默认 http://localhost:8787
 ```
 
@@ -228,9 +233,13 @@ export function resolveStore(env) {
 
 - 路径里的 `<app>` 和 apikey 里的 appid 不一致。要么把路径改成自己的 appid，要么用主令牌 `KV_TOKEN`
 
-**Q：控制台一直跳回登录页**
+**Q：访问 `/` 或 `/login` 返回 404，控制台打不开**
 
-- Cookie 是 HMAC 签名的，改过 `ADMIN_PASSWORD` 旧 Cookie 立即失效；重新登录即可。若根本没设 `ADMIN_PASSWORD`，登录密码会退回 `KV_TOKEN`
+- 这是设计如此，控制台只认安全入口。检查 Worker 变量 `ENTRY_PATH` 有没有设、是否和访问的路径一致（只写名称，路由是 `/<ENTRY_PATH>`，8 位以上字母数字）
+
+**Q：控制台一直弹回安全入口**
+
+- Cookie 是 HMAC 签名的，改过 `ADMIN_PASSWORD` 或 `ENTRY_PATH` 后旧 Cookie 立即失效；重新登录即可。若根本没设 `ADMIN_PASSWORD`，登录密码会退回 `KV_TOKEN`
 
 **Q：返回 500「服务端未绑定 KV 命名空间」**
 
@@ -250,7 +259,7 @@ export function resolveStore(env) {
 
 **Q：会不会被人扫到接口**
 
-- 没有令牌一律 401，控制台没登录一律跳 `/login`；但 Worker 域名是公开的，apikey 不要写进前端页面或公开仓库，泄露了就在控制台重新生成对应应用
+- `/v1` 没令牌一律 401；控制台未登录时 `/` 与猜测路径都是 404，登录页只在 `/<ENTRY_PATH>`。但域名是公开的，apikey 与 `ENTRY_PATH` 不要写进前端页面或公开仓库，泄露了就在控制台重新生成 apikey、换 `ENTRY_PATH` 即可
 
 **Q：能不能直接给浏览器用**
 

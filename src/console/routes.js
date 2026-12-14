@@ -1,38 +1,54 @@
-/** 控制台路由：登录页、登录/退出、应用凭据接口。 */
+/** 控制台路由：安全入口（登录页）、退出、应用凭据接口。 */
 
-import { fail, html, json, redirect } from "../shared/http.js";
+import { fail, html, json, notFoundPage, redirect } from "../shared/http.js";
 import { createApp, listApps, nameError } from "../kv/apps.js";
 import { adminPassword, clearedCookie, isLoggedIn, sessionCookie } from "./session.js";
 import { consolePage, loginPage } from "./pages.js";
 import { same } from "../shared/crypto.js";
 
 const NO_PASSWORD = "服务端未配置 ADMIN_PASSWORD 或 KV_TOKEN，无法登录";
+const ENTRY_PATTERN = /^[a-z0-9][a-z0-9_-]{5,63}$/i;
 
+/** 安全入口名称：ENTRY_PATH 只写名称，路由里拼成 /<名称>；不合法视为未配置 */
+export function entryPath(env) {
+  const raw = String(env?.ENTRY_PATH || "").trim().replace(/^\/+|\/+$/g, "");
+  return ENTRY_PATTERN.test(raw) ? raw : "";
+}
+
+/** 首页：只有登录后才渲染控制台，其余一律当作不存在，不暴露入口 */
 export async function rootPage(request, env) {
-  if (!(await isLoggedIn(request, env))) return redirect("/login");
+  if (!(await isLoggedIn(request, env))) return notFoundPage();
   return html(consolePage());
 }
 
 export async function entryPage(request, env) {
+  const entry = entryPath(env);
+  if (!entry) return notFoundPage();
   if (await isLoggedIn(request, env)) return redirect("/");
-  if (!adminPassword(env)) return html(loginPage({ error: NO_PASSWORD }), 500);
-  return html(loginPage());
+
+  const action = `/${entry}`;
+  if (!adminPassword(env)) return html(loginPage({ action, error: NO_PASSWORD }), 500);
+  return html(loginPage({ action }));
 }
 
 export async function handleLogin(request, env, url) {
+  const entry = entryPath(env);
+  if (!entry) return notFoundPage();
+
   const password = adminPassword(env);
-  if (!password) return html(loginPage({ error: NO_PASSWORD }), 500);
+  const action = `/${entry}`;
+  if (!password) return html(loginPage({ action, error: NO_PASSWORD }), 500);
 
   let form;
   try {
     form = await request.formData();
   } catch {
-    return html(loginPage({ error: "请求格式不正确，请重新输入密码" }), 400);
+    return html(loginPage({ action, error: "请求格式不正确，请重新输入密码" }), 400);
   }
 
   const input = String(form.get("password") || "").trim();
   if (!input || !same(input, password)) {
-    return html(loginPage({ error: "密码不正确，请重新输入" }), 401);
+    return html(loginPage({ action, error: "密码不正确，请重新输入" }), 401);
   }
 
   const cookie = await sessionCookie(env, url.protocol === "https:");
@@ -40,8 +56,11 @@ export async function handleLogin(request, env, url) {
 }
 
 export function handleLogout(request, env, url) {
-  return redirect("/login", { "Set-Cookie": clearedCookie(url.protocol === "https:") });
-}export async function handleAdminApi(request, env, url) {
+  const entry = entryPath(env);
+  return redirect(entry ? `/${entry}` : "/", { "Set-Cookie": clearedCookie(url.protocol === "https:") });
+}
+
+export async function handleAdminApi(request, env, url) {
   if (!(await isLoggedIn(request, env))) return fail("登录已失效，请重新登录", 401);
 
   const resource = url.pathname.slice("/admin/api/".length).replace(/\/+$/, "");

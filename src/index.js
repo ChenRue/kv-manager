@@ -4,9 +4,16 @@
  * - `/v1/:app`、`/v1/:app/:key` 带鉴权的 KV 读写接口
  */
 
-import { corsPreflight, fail, json } from "./shared/http.js";
+import { corsPreflight, fail, json, notFoundPage } from "./shared/http.js";
 import { authorize } from "./api/auth.js";
-import { entryPage, handleAdminApi, handleLogin, handleLogout, rootPage } from "./console/routes.js";
+import {
+  entryPage,
+  entryPath,
+  handleAdminApi,
+  handleLogin,
+  handleLogout,
+  rootPage,
+} from "./console/routes.js";
 import { isApp, keyError, listKeys, readKey, readMany, removeKey, writeKey } from "./kv/store.js";
 
 export default {
@@ -17,14 +24,19 @@ export default {
     if (request.method === "OPTIONS") return corsPreflight();
     if (pathname === "/health") return json({ ok: true, service: "kv-manager" });
 
-    if (pathname === "/login") {
-      return request.method === "POST" ? handleLogin(request, env, url) : entryPage(request, env);
+    // 安全入口：只有知道 ENTRY_PATH 的人才能打开登录页；首页在未登录时直接当作不存在
+    const entry = entryPath(env);
+    if (entry && pathname === `/${entry}`) {
+      if (request.method === "POST") return handleLogin(request, env, url);
+      if (request.method !== "GET" && request.method !== "HEAD") return fail("方法不支持，仅支持 GET, POST", 405);
+      return entryPage(request, env);
     }
+
     if (pathname === "/logout" && request.method === "POST") return handleLogout(request, env, url);
     if (pathname === "/") return rootPage(request, env);
 
     const isApi = pathname.startsWith("/v1/") || pathname.startsWith("/admin/api/");
-    if (!isApi) return fail("接口不存在", 404);
+    if (!isApi) return notFoundPage();
     if (!env?.KV) return fail("服务端未绑定 KV 命名空间（wrangler.toml 的 kv_namespaces）", 500);
 
     if (pathname.startsWith("/admin/api/")) return handleAdminApi(request, env, url);

@@ -593,7 +593,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
 
       fetch('/admin/api/apps', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
         .then(function (response) {
-          if (response.status === 401) { window.location.replace('/login'); return null; }
+          if (response.status === 401) { window.location.replace('/'); return null; }
           if (!response.ok) throw new Error('HTTP ' + response.status);
           return response.json();
         })
@@ -703,7 +703,7 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
         body: JSON.stringify({ name: name }),
       })
         .then(function (response) {
-          if (response.status === 401) { window.location.replace('/login'); return null; }
+          if (response.status === 401) { window.location.replace('/'); return null; }
           return response.json().then(function (data) {
             return { ok: response.ok, data: data };
           });
@@ -750,15 +750,15 @@ ${body}
 </html>
 `;
 
-export function loginPage({ error = "" } = {}) {
+export function loginPage({ action = "/", error = "" } = {}) {
   const body = `
 <main class="auth">
-  <form class="auth-card" id="login-form" method="post" action="/login">
+  <form class="auth-card" id="login-form" method="post" action="${action}">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">KV</div>
       <div class="u-col">
-        <div class="brand-name">KV Manager</div>
-        <div class="brand-sub">安全入口</div>
+        <div class="brand-name">安全入口</div>
+        <div class="brand-sub">KV Manager 控制台</div>
       </div>
     </div>
 ${error ? `    <div class="alert" role="alert">${error}</div>\n` : ""}    <div class="field">
@@ -771,7 +771,7 @@ ${error ? `    <div class="alert" role="alert">${error}</div>\n` : ""}    <div c
   </form>
 </main>`;
 
-  return page("登录 · KV Manager", body, LOGIN_SCRIPT);
+  return page("安全入口 · KV Manager", body, LOGIN_SCRIPT);
 }
 
 export function consolePage() {
