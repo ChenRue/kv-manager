@@ -73,7 +73,7 @@ EdgeOne Pages Functions / curl / 任意后端
 
 **应用与凭据**。控制台新建应用时把记录写成 KV 的 `_app:<appid>`，value 是 `{appid,name,apikey,createdAt}`。`_app:` 不是合法的 app 前缀（app 必须以小写字母或数字开头），所以注册表不会出现在 `/v1` 接口里，也不占用任何应用的数据空间。apikey 形如 `kv.<appid>.<32 位随机 hex>`，自带 appid，鉴权时直接按 appid 取记录比对，不用遍历注册表。名称里的 ASCII 片段会转成 appid（`My Demo App` → `my-demo-app`），中文等无法转写时退回 `app-` 加随机短码。
 
-**令牌**。接口只认应用 apikey（`kv.<appid>.<32 位 hex>`），没有全局主令牌：apikey 来自控制台，自带 appid，只能读写自己那个 app。比较走定长循环，不按字符提前返回。用 A 的 apikey 访问 B 的路径返回 403，不是 401，方便区分「令牌错」和「越权」。
+**令牌**。接口只认应用 apikey（`kv.<appid>.<32 位 hex>`）：apikey 来自控制台，自带 appid，只能读写自己那个 app。比较走定长循环，不按字符提前返回。用 A 的 apikey 访问 B 的路径返回 403，不是 401，方便区分「令牌错」和「越权」。
 
 **登录态**。`ADMIN_PASSWORD` 是控制台密码，登录成功后写一个 HMAC-SHA256 签名的 Cookie（`<过期秒>.<签名>`，12 小时），HttpOnly + SameSite=Lax，服务端不存会话。签名或过期时间被改过一律按未登录处理。
 
