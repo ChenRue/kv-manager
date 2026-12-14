@@ -11,7 +11,7 @@
  *     return createKVClient({ endpoint: env.KV_ENDPOINT, app: 'free-agent-hub', token: env.KV_TOKEN });
  *   }
  *
- * 环境变量：KV_ENDPOINT 填 Worker 域名（https://kv-manager.xxx.workers.dev），
+ * 环境变量：KV_ENDPOINT 填 Worker 域名（自定义域名，形如 https://<你的域名>），
  * KV_TOKEN 填控制台里为该应用生成的 apikey（主令牌 KV_TOKEN 也能用，但不建议下发到各项目）。
  * app 就是前缀，必须和生成 apikey 时的 appid 一致。
  */
