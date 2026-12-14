@@ -270,7 +270,12 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
 .section-head { display: flex; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; }
 .section-title { font-size: var(--fs-xl); font-weight: 600; line-height: var(--line-lg); }
 .section-sub { font-size: var(--fs-sm); color: var(--text-muted); }
-.stack { display: flex; flex-direction: column; gap: var(--space-3); }
+/* 应用卡片并排显示：占位与空态都只占一张卡的高度，隐藏后不塌 */
+.stack {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--space-3);
+}
 
 .app {
   display: flex;
@@ -319,7 +324,8 @@ a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; bor
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  /* 与一张应用卡片同高，空态/失败态不压缩列表区 */
+  /* 占满整行，高度与一张应用卡片一致，空态/失败态不压缩列表区 */
+  grid-column: 1 / -1;
   min-height: 188px;
   padding: var(--space-10) var(--space-5);
   border-radius: var(--radius-md);
@@ -669,23 +675,22 @@ const CONSOLE_SCRIPT = `${COMPOSITION_GUARD}
 
     function skeleton() {
       listEl.textContent = '';
-      for (var i = 0; i < 3; i += 1) {
-        var node = el('article', 'app');
-        var head = el('div', 'app-head');
-        var info = el('div', 'app-info');
-        info.appendChild(el('span', 'sk sk-title'));
-        info.appendChild(el('span', 'sk sk-meta'));
-        head.appendChild(info);
-        node.appendChild(head);
 
-        for (var j = 0; j < 2; j += 1) {
-          var row = el('div', 'app-key');
-          row.appendChild(el('span', 'sk sk-row u-grow'));
-          node.appendChild(row);
-        }
+      var node = el('article', 'app');
+      var head = el('div', 'app-head');
+      var info = el('div', 'app-info');
+      info.appendChild(el('span', 'sk sk-title'));
+      info.appendChild(el('span', 'sk sk-meta'));
+      head.appendChild(info);
+      node.appendChild(head);
 
-        listEl.appendChild(node);
+      for (var i = 0; i < 2; i += 1) {
+        var row = el('div', 'app-key');
+        row.appendChild(el('span', 'sk sk-row u-grow'));
+        node.appendChild(row);
       }
+
+      listEl.appendChild(node);
     }
 
     function renderError(message) {
